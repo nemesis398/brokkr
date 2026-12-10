@@ -279,10 +279,12 @@ def _shapes(xml):
 
 @pytest.fixture(scope="module")
 def restyled(tmp_path_factory):
-    """The paper flavor with its slide titles in tx2."""
+    """The paper flavor with its slide titles in tx2, one heading color on the page and a rule under the title."""
     spec = serif.spec(SERIF_DIR)
     fl = spec.flavor("paper")
     fl.title_slot = "tx2"
+    fl.page["heading"] = "#123456"
+    fl.page["title_rule"] = "#654321"
     return builder.build_flavor(tmp_path_factory.mktemp("restyled") / "paper", spec, "paper")
 
 
@@ -313,3 +315,25 @@ def test_the_title_slot_colors_every_title(restyled):
                 for sp in _shapes(z.read(name).decode()):
                     if TITLE_PH.search(sp):
                         assert "schemeClr" not in sp and "srgbClr" not in sp, name  # it takes the layout's
+
+
+def _doc_style(root, style_id):
+    styles = zipfile.ZipFile(root / "doc-template.docx").read("word/styles.xml").decode()
+    return re.search(rf'<w:style [^>]*w:styleId="{style_id}".*?</w:style>', styles, re.S).group(0)
+
+
+def _color(style):
+    return re.search(r'<w:color w:val="(\w+)"/>', style).group(1)
+
+
+def test_the_page_heading_role_colors_every_heading(built, restyled):
+    page = serif.spec().flavor("paper").page
+    default = [_color(_doc_style(built / "paper", f"Heading{n}")) for n in (1, 2, 3)]
+    assert default == [page[r].lstrip("#").upper() for r in ("accent", "text", "secondary")]
+    assert [_color(_doc_style(restyled, f"Heading{n}")) for n in (1, 2, 3)] == ["123456"] * 3
+
+
+def test_the_title_rule_role_draws_a_rule_under_the_doc_title(built, restyled):
+    assert "<w:pBdr>" not in _doc_style(built / "paper", "Title")
+    border = re.search(r"<w:pBdr><w:bottom ([^>]*)/></w:pBdr>", _doc_style(restyled, "Title"))
+    assert border and 'w:color="654321"' in border.group(1)

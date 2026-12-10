@@ -19,6 +19,9 @@
 - `builder.Flavor.title_slot`: the theme slot the master's title style takes, so every slide title
   on the ground is set in it (a title on an accent band or ground stays `bg1`). Default `tx1`, as
   before.
+- `builder.Flavor.page` takes two optional roles for the doc template: `heading` colors all three
+  heading levels (without it they stay `accent`, `text` and `secondary`), and `title_rule` draws a
+  rule under the title (without it there is none).
 
 ## 0.3.0 - 2026-12-10
 

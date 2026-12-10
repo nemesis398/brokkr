@@ -29,7 +29,7 @@ from typing import Callable, Optional
 
 from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositions are part of the interface)
 from .master import build_master, layouts, theme_colors
-from .office import PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
+from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
 
 THEME_SLOTS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
@@ -104,7 +104,9 @@ class Flavor:
     dark     whether the ground is dark: the master's color map puts bg1 and bg2 in the dark slots
     theme    {slot: "#hex"} for every slot of THEME_SLOTS: bg1 ground, tx1 text, bg2 panel, tx2 muted text,
              accent1 to accent6, hlink and folHlink
-    page     {role: "#hex"} for every role of office.PAGE_ROLES, for the doc and sheet templates
+    page     {role: "#hex"} for every role of office.PAGE_ROLES, for the doc and sheet templates, and optionally
+             for office.OPTIONAL_PAGE_ROLES: heading (every doc heading level, instead of accent, text and
+             secondary) and title_rule (a rule under the doc title; none without it)
     tokens   the flavor's own tokens.json content (brand.colors and whatever the package keeps there); the
              builder adds name, slide, theme, type_scale and layouts
     roles    for the default design.yaml: token color names (keys of tokens' brand.colors) for DESIGN_ROLES,
@@ -380,4 +382,5 @@ def render_kits(dest, spec, dpi=64):
 
 
 __all__ = ["Spec", "Flavor", "Fonts", "TypeScale", "Ctx", "build", "build_flavor", "render_kits", "default_design",
-           "LAYOUTS_YAML", "THEME_SLOTS", "PAGE_ROLES", "DESIGN_ROLES", "compositions", "layouts"]
+           "LAYOUTS_YAML", "THEME_SLOTS", "PAGE_ROLES", "OPTIONAL_PAGE_ROLES", "DESIGN_ROLES", "compositions",
+           "layouts"]

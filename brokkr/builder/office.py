@@ -2,7 +2,9 @@
 
 A flavor's `page` names its colors by role, each a '#hex': ground (the page), text, accent (title, first heading,
 rules under heads), muted (subtitle, caption, info), secondary (third heading, quote), panel (table head and
-total rows), rule (a table's outer lines) and rule_soft (a table's inner lines).
+total rows), rule (a table's outer lines) and rule_soft (a table's inner lines). Two roles are optional:
+heading, which colors all three heading levels instead of accent, text and secondary, and title_rule, which draws
+a rule under the doc title.
 """
 import io
 import re
@@ -16,6 +18,7 @@ WNS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 A4 = (11906, 16838)  # twips
 MARGIN = 1418  # 2.5 cm
 PAGE_ROLES = ("ground", "text", "accent", "muted", "secondary", "panel", "rule", "rule_soft")
+OPTIONAL_PAGE_ROLES = ("heading", "title_rule")
 SHEET_FORMATS = {"Money": '#,##0.00 "€"', "Share": "0%", "Day": "DD.MM.YYYY"}
 
 
@@ -88,12 +91,15 @@ def build_doc_template(dest, spec, flavor):
         f'<w:szCs w:val="{s.page_body * 2}"/><w:lang w:val="de-DE" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr>'
         '</w:rPrDefault><w:pPrDefault/></w:docDefaults>'))
     _restyle(d, "Normal", _ppr(after=120, line=300), _rpr(page, body, "text", s.page_body))
-    _restyle(d, "Title", _ppr(after=60, keep=True), _rpr(page, head, "accent", s.page_title, bold=True))
+    title_rule = (f'<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="{_hex(page, "title_rule")}"/>'
+                  '</w:pBdr>' if "title_rule" in page else "")
+    _restyle(d, "Title", _ppr(after=60, keep=True, extra=title_rule),
+             _rpr(page, head, "accent", s.page_title, bold=True))
     _restyle(d, "Subtitle", _ppr(after=280, keep=True), _rpr(page, body, "muted", s.page_subtitle))
     for n, (size, color, before) in enumerate(((s.page_h1, "accent", 360), (s.page_h2, "text", 280),
                                                (s.page_h3, "secondary", 200))):
         _restyle(d, f"Heading {n + 1}", _ppr(before=before, after=120, keep=True, outline=n),
-                 _rpr(page, head, color, size, bold=True))
+                 _rpr(page, head, "heading" if "heading" in page else color, size, bold=True))
     _restyle(d, "Quote", _ppr(before=120, after=160, line=300, extra=(
         f'<w:pBdr><w:left w:val="single" w:sz="18" w:space="10" w:color="{_hex(page, "accent")}"/></w:pBdr>'
         '<w:ind w:left="400"/>')), _rpr(page, body, "secondary", s.page_body, italic=True))
