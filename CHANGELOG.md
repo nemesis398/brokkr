@@ -14,6 +14,8 @@
   `deck` measures a code box like any text instead of counting its characters. The builder writes it
   from `Fonts.code_em`, which a code font requires, or from `char_em` when the code falls back to a
   fixed-width body font; a proportional body font gets none.
+- `builder.Fonts.cap_height`: the body font's cap height, which the builder's default `design.yaml`
+  writes as `sizes.cap_height` and needs; it no longer assumes 0.73.
 
 ## 0.3.0 - 2026-12-10
 

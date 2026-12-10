@@ -74,6 +74,8 @@ class Fonts:
     license     the path of the fonts' license, copied to fonts/<license_name>, or None; the default design.yaml
                 embeds the fonts in an artifact only when the package carries a license
     license_name   the license's name in fonts/, default OFL.txt
+    cap_height  the body font's cap height in em (a capital's height over the type size), design.yaml's
+                sizes.cap_height; the default design.yaml needs it
     code_em     the em width of every glyph of the code font (0.6 for most fixed-width type), design.yaml's
                 code.em. Required with a code font. Without one the code is set in the body font and takes the
                 spec's char_em when the body is fixed-width; a proportional body gets no code.em, so a code box
@@ -87,6 +89,7 @@ class Fonts:
     license: Optional[Path] = None
     license_name: str = "OFL.txt"
     code_em: Optional[float] = None
+    cap_height: Optional[float] = None
 
     @property
     def code_font(self):
@@ -165,6 +168,8 @@ class Spec:
                 missing = [k for k in DESIGN_ROLES if k not in fl.roles]
                 if missing:
                     raise ValueError(f"{self.name}-{fl.name}: the default design.yaml needs the roles {missing}")
+        if self.design is None and self.fonts.cap_height is None:
+            raise ValueError(f"{self.name}: the default design.yaml needs the body font's cap height, fonts.cap_height")
         if self.fonts.code is not None and self.fonts.code_em is None:
             raise ValueError(f"{self.name}: the code font {self.fonts.code!r} needs its em width, fonts.code_em")
         for n in (1, 2):
@@ -226,7 +231,7 @@ def default_design(spec, flavor):
         + LAYOUTS_YAML
         + "roles:\n" + "".join(f"  {k}: {r[k]}\n" for k in DESIGN_ROLES)
         + f"sizes:\n  strip_pt: {s.caption:g}\n  strip_muted_pct: 85\n  display_number_pt: {s.display:g}\n"
-        "  bullet_scale: 1.6\n  cap_height: 0.73\n  top_margin: 400000\n" + char_em
+        f"  bullet_scale: 1.6\n  cap_height: {spec.fonts.cap_height:g}\n  top_margin: 400000\n" + char_em
         + f"code:\n  font: {spec.fonts.code_font}\n{code_em}  ground: {r.get('panel', r['ground'])}\n"
         f"  text: {r['ink']}\n  key: {r['accent_soft']}\n  syntax:\n    Keyword: {r['accent']}\n"
         f"    Comment: {r.get('muted', r['ink'])}\n"

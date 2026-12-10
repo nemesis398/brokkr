@@ -10,6 +10,7 @@ from pathlib import Path
 from brokkr import builder
 
 FONT, DISPLAY = "DejaVu Serif", "DejaVu Serif Condensed"
+CAP_HEIGHT = 0.729  # DejaVu Serif's capitals are 1493 of its 2048 units high
 FONT_FILES = ("DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf", "DejaVuSerif-Italic.ttf", "DejaVuSerif-BoldItalic.ttf",
               "DejaVuSerifCondensed-Italic.ttf")
 
@@ -45,7 +46,8 @@ def _flavor(name, c):
 def spec(fonts=None):
     files = tuple(Path(fonts) / f for f in FONT_FILES) if fonts else ()
     return builder.Spec(name="serif", title="Serif",
-                        fonts=builder.Fonts(heading=FONT, body=FONT, display=DISPLAY, files=files),
+                        fonts=builder.Fonts(heading=FONT, body=FONT, display=DISPLAY, files=files,
+                                            cap_height=CAP_HEIGHT),
                         flavors=[_flavor(n, c) for n, c in COLORS.items()])
 
 

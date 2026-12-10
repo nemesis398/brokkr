@@ -40,6 +40,7 @@ except ImportError:  # run as a script from the repository: brokkr is two folder
 
 M, CW = builder.M, builder.CW
 FONT = "JetBrains Mono"
+CAP_HEIGHT = 0.73  # JetBrains Mono's capitals are 730 of its 1000 units high
 
 # Catppuccin Latte, the 26 colors of the published palette (https://github.com/catppuccin/palette,
 # palette.json, "latte"), under the names Mocha uses in tokens.json.
@@ -155,7 +156,8 @@ def flavor_palette(source, flavor):
     return dict(mocha) if flavor == "mocha" else dict(LATTE)
 
 
-# The manifest. Names of colors are token names; @FLAVOR@ and @CODE_GROUND@ are filled per flavor.
+# The manifest. Names of colors are token names; @FLAVOR@ and @CODE_GROUND@ are filled per flavor, @CAP_HEIGHT@
+# from CAP_HEIGHT.
 DESIGN = """\
 # The personal design package, @FLAVOR@ flavor. Written by packages/personal/build.py; change build.py, not this file.
 name: personal-@FLAVOR@
@@ -182,7 +184,7 @@ sizes:
   strip_muted_pct: 85
   display_number_pt: 72
   bullet_scale: 1.6
-  cap_height: 0.73
+  cap_height: @CAP_HEIGHT@
   top_margin: 400000
   char_em: 0.6  # JetBrains Mono: every glyph is 0.6 em wide, so the fit check counts it so
 code:
@@ -265,7 +267,8 @@ signature:
 
 def design_yaml(flavor):
     return (DESIGN.replace("@LAYOUTS@", builder.LAYOUTS_YAML).replace("@FLAVOR@", flavor)
-            .replace("@TITLE@", flavor.title()).replace("@CODE_GROUND@", FLAVORS[flavor]["code_ground"]))
+            .replace("@TITLE@", flavor.title()).replace("@CODE_GROUND@", FLAVORS[flavor]["code_ground"])
+            .replace("@CAP_HEIGHT@", f"{CAP_HEIGHT:g}"))
 
 
 # --- the spec ---------------------------------------------------------------------------
@@ -318,7 +321,8 @@ def spec(source=None, fonts=None):
             page={k: palette[v] for k, v in PAGE.items()}, tokens=flavor_tokens(source, name),
             scheme=f"Catppuccin {name.title()}", palette=palette))
     return builder.Spec(name="personal", title="Personal",
-                        fonts=builder.Fonts(heading=FONT, body=FONT, files=files, license=license),
+                        fonts=builder.Fonts(heading=FONT, body=FONT, files=files, license=license,
+                                            cap_height=CAP_HEIGHT),
                         flavors=flavors, design=lambda flavor: design_yaml(flavor.name), extras=extras)
 
 

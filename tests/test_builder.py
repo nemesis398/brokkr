@@ -144,6 +144,18 @@ def test_proportional_code_is_measured_not_counted(pkg):
     assert narrow[0] < wide[0] and narrow[1] == wide[1]
 
 
+def test_the_default_design_needs_the_cap_height():
+    spec = serif.spec()
+    spec.fonts.cap_height = None
+    with pytest.raises(ValueError, match="cap_height"):
+        spec.check()
+
+
+@flavors
+def test_the_cap_height_is_the_fonts_own(pkg):
+    assert pkg.get("sizes.cap_height") == serif.spec().fonts.cap_height == 0.729  # DejaVu Serif's H: 1493 of 2048
+
+
 def test_a_code_font_needs_its_em_width():
     spec = serif.spec()
     spec.fonts.code = "Some Mono"
