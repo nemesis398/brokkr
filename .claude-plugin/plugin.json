@@ -1,0 +1,19 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "brokkr",
+  "version": "0.1.0",
+  "description": "Design generators driven by a design package: a pptx deck from one deck.yaml on the package's own master, with its kit compositions, pictograms, code boxes and motion.",
+  "author": {
+    "name": "nemesis398",
+    "url": "https://github.com/nemesis398"
+  },
+  "homepage": "https://github.com/nemesis398/brokkr",
+  "repository": "https://github.com/nemesis398/brokkr",
+  "license": "MIT",
+  "keywords": [
+    "pptx",
+    "presentation",
+    "design-system",
+    "generator"
+  ]
+}
