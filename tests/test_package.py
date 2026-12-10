@@ -114,3 +114,65 @@ def test_a_footer_with_a_field_other_than_the_title_is_refused(tmp_path, footer)
     data = dict(MINIMAL, styles={"footer": footer})
     with pytest.raises(pk.PackageError, match="design.yaml: styles.footer"):
         pk.load(write(tmp_path, data))
+
+
+def changed(**sections):
+    """MINIMAL with the given keys changed: changed(layouts={"chapter": ...})."""
+    data = yaml.safe_load(yaml.safe_dump(MINIMAL))
+    for section, values in sections.items():
+        data[section].update(values)
+    return data
+
+
+@pytest.mark.parametrize("key, value", [
+    ("layouts.chapter", "Chapter"), ("layouts.agenda", "Agenda"), ("kits.furniture", "Note"),
+    ("layouts.chapter", ["Chapter", 3]), ("layouts.agenda", {"name": "Agenda"}), ("kits.furniture", None)])
+def test_a_name_list_that_is_not_a_list_of_names_is_refused_by_name(tmp_path, key, value):
+    section, last = key.split(".")
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {key} is a list of names"):
+        pk.load(write(tmp_path, changed(**{section: {last: value}})))
+
+
+def test_name_lists_load(tmp_path):
+    pkg = pk.load(write(tmp_path, changed(layouts={"chapter": ["Chapter"], "agenda": []})))
+    assert pkg.get("layouts.chapter") == ["Chapter"] and pkg.get("layouts.agenda") == []
+
+
+@pytest.mark.parametrize("types", [
+    ["content"], {}, {"content": "Content"}, {"content": {"slots": [1]}}, {"content": {"name": 7, "slots": [1]}},
+    {"content": {"name": "Content"}}])
+def test_malformed_layout_types_are_refused(tmp_path, types):
+    with pytest.raises(pk.PackageError, match="design.yaml: layouts.types"):
+        pk.load(write(tmp_path, changed(layouts={"types": types})))
+
+
+@pytest.mark.parametrize("slots", ["slots", [1, "2"], 1, None])
+def test_slots_that_are_neither_a_list_of_idx_nor_agenda_are_refused(tmp_path, slots):
+    types = {"content": {"name": "Content", "slots": slots}}
+    with pytest.raises(pk.PackageError, match="design.yaml: layouts.types.content.slots"):
+        pk.load(write(tmp_path, changed(layouts={"types": types})))
+
+
+@pytest.mark.parametrize("source", ["web", "", None, ["library"]])
+def test_an_icon_source_outside_library_and_any_is_refused(tmp_path, source):
+    with pytest.raises(pk.PackageError, match="design.yaml: rules.icon_source is one of"):
+        pk.load(write(tmp_path, changed(rules={"icon_source": source})))
+
+
+@pytest.mark.parametrize("modes", ["show", [], {"show": 1}, None])
+def test_modes_that_are_not_a_list_are_refused(tmp_path, modes):
+    with pytest.raises(pk.PackageError, match="design.yaml: rules.modes is a list"):
+        pk.load(write(tmp_path, changed(rules={"modes": modes})))
+
+
+@pytest.mark.parametrize("text", ["- name: mini\n", "just a line\n", "7\n"])
+def test_a_manifest_that_is_not_a_mapping_is_refused(tmp_path, text):
+    (tmp_path / "design.yaml").write_text(text, encoding="utf-8")
+    with pytest.raises(pk.PackageError, match="a manifest is a mapping"):
+        pk.load(tmp_path)
+
+
+def test_a_manifest_that_is_no_yaml_is_refused(tmp_path):
+    (tmp_path / "design.yaml").write_text("name: [mini\npaths: {", encoding="utf-8")
+    with pytest.raises(pk.PackageError, match="design.yaml: not valid YAML"):
+        pk.load(tmp_path)

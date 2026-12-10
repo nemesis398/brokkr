@@ -38,6 +38,8 @@ NUMBERS = ("sizes.strip_pt", "sizes.strip_muted_pct", "sizes.display_number_pt",
 COUNTS = ("layouts.source_idx", "rules.max_elements")
 POSITIVE = ("rules.max_elements",)
 ICON_SOURCES = ("library", "any")
+# Keys that, when given, hold a list of names (layout names, shape name prefixes).
+NAME_LISTS = ("layouts.chapter", "layouts.agenda", "kits.furniture")
 VARIABLE = re.compile(r"^\$(?:\{(\w+)\}|(\w+))(?=/|$)")
 
 
@@ -158,6 +160,11 @@ def _check(pkg):
         if isinstance(value, bool) or not isinstance(value, int) or value < 0 or (key in POSITIVE and not value):
             raise PackageError(f"{MANIFEST}: {key} is a whole number{' above 0' if key in POSITIVE else ''}, "
                                f"not {value!r}")
+    for key in NAME_LISTS:
+        value = pkg.get(key, None)
+        if (value is not None or key in REQUIRED) and not (
+                isinstance(value, list) and all(isinstance(v, str) and v for v in value)):
+            raise PackageError(f"{MANIFEST}: {key} is a list of names, not {value!r}")
     footer = pkg.get("styles.footer")
     try:
         if not isinstance(footer, str):
