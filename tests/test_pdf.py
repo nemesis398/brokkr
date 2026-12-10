@@ -70,6 +70,7 @@ def with_fonts(plain, tmp_path, monkeypatch, fonts=None, theme_fonts=None):
     """A copy of the fixture package whose tokens name fonts; returns its directory and restores the package in use."""
     import json
     root = tmp_path / "pkg"
+    root.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(plain.root, root)
     tokens = json.loads((root / "tokens.json").read_text(encoding="utf-8"))
     if fonts:
@@ -133,7 +134,7 @@ def test_a_document_pdf_has_at_least_one_page(plain, tmp_path, fake, tool, monke
 
 
 @needs_poppler
-def test_every_font_the_tokens_name_must_be_embedded(plain, tmp_path, fake, monkeypatch):
+def test_a_doc_pdf_demands_its_heading_and_body_font(plain, tmp_path, fake, monkeypatch):
     src = built(plain, tmp_path, "doc")
     root = with_fonts(plain, tmp_path, monkeypatch, theme_fonts={"major": "Plain Sans", "minor": "Plain Serif"})
     out = tmp_path / "x.pdf"
@@ -144,6 +145,48 @@ def test_every_font_the_tokens_name_must_be_embedded(plain, tmp_path, fake, monk
     msg = refused(["doc", "pdf", "--package", str(root), str(src), str(out)])
     assert "Plain Serif" in msg and "Plain Sans" not in msg
     assert not out.exists()
+
+
+@needs_poppler
+@pytest.mark.parametrize("missing, embedded", [("Plain Sans", "PlainSerif"), ("Plain Serif", "PlainSans")])
+def test_a_doc_demands_each_of_major_and_minor_on_its_own(plain, tmp_path, fake, monkeypatch, missing, embedded):
+    src = built(plain, tmp_path, "doc")
+    root = with_fonts(plain, tmp_path, monkeypatch, theme_fonts={"major": "Plain Sans", "minor": "Plain Serif"})
+    fake(1, [font_row("ABCDEF+" + embedded)])
+    msg = refused(["doc", "pdf", "--package", str(root), str(src), str(tmp_path / "x.pdf")])
+    assert repr(missing) in msg
+
+
+@needs_poppler
+def test_a_sheet_demands_only_its_body_font(plain, tmp_path, fake, monkeypatch):
+    """Every cell style of the sheet template is in the body font; the heading font is never set."""
+    src = built(plain, tmp_path, "sheet")
+    root = with_fonts(plain, tmp_path, monkeypatch, theme_fonts={"major": "Plain Sans", "minor": "Plain Serif"})
+    out = tmp_path / "x.pdf"
+    fake(1, [font_row("GHIJKL+PlainSerif")])
+    assert main(["sheet", "pdf", "--package", str(root), str(src), str(out)]) == 0
+    fake(1, [font_row("ABCDEF+PlainSans")])
+    out.unlink()
+    assert "Plain Serif" in refused(["sheet", "pdf", "--package", str(root), str(src), str(out)])
+
+
+@needs_poppler
+@pytest.mark.parametrize("tool", ["doc", "sheet"])
+@pytest.mark.parametrize("fonts, theme_fonts", [
+    (None, "Plain Sans"),
+    (None, ["Plain Sans", "Plain Serif"]),
+    ({"body": "Plain Sans", "mono": ["Plain Serif"]}, None),
+    ({"body": "Plain Sans"}, {"display": "Plain Serif"})])
+def test_a_document_still_demands_fonts_named_outside_the_slots(plain, tmp_path, fake, monkeypatch, tool, fonts, theme_fonts):
+    """A name, a list, fonts only in the top-level `fonts` or no major or minor slot: the full v0.4.0 walk."""
+    src = built(plain, tmp_path, tool)
+    root = with_fonts(plain, tmp_path, monkeypatch, fonts, theme_fonts)
+    deck.use(root)
+    wanted = deck.token_fonts(deck.OFFICE_FONT_SLOTS if tool == "doc" else deck.SHEET_FONT_SLOTS)
+    assert wanted and wanted == deck.token_fonts()
+    fake(1, [font_row("ABCDEF+Other")])
+    msg = refused([tool, "pdf", "--package", str(root), str(src), str(tmp_path / "x.pdf")])
+    assert all(repr(f) in msg for f in wanted)
 
 
 @needs_poppler
@@ -192,6 +235,10 @@ def test_fonts_come_from_the_tokens_only(plain, tmp_path, monkeypatch):
     deck.use(with_fonts(plain, tmp_path, monkeypatch, {"a": "One Font", "b": ["Two", "One Font"]}, {"minor": "Three"}))
     assert deck.token_fonts() == ["One Font", "Three", "Two"]
     assert deck.token_fonts(deck.OFFICE_FONT_SLOTS) == ["Three"]
+    assert deck.token_fonts(deck.SHEET_FONT_SLOTS) == ["Three"]
+    deck.use(with_fonts(plain, tmp_path / "two", monkeypatch, {"a": "One"}, {"major": "Two", "minor": "Three", "display": "Four"}))
+    assert deck.token_fonts(deck.OFFICE_FONT_SLOTS) == ["Three", "Two"]
+    assert deck.token_fonts(deck.SHEET_FONT_SLOTS) == ["Three"]
 
 
 @needs_poppler

@@ -320,6 +320,6 @@ def render(docx_path: Path, out_dir: Path, dpi: int = 80) -> list:
 
 
 def pdf(docx_path: Path, out_pdf: Path) -> Path:
-    """The document as a PDF of at least one page with the tokens' fonts embedded."""
+    """The document as a PDF of at least one page with its heading and body font embedded."""
     _open_docx(docx_path)
     return write_pdf(docx_path, "docx", out_pdf, DocError, slots=OFFICE_FONT_SLOTS)

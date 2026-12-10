@@ -2437,14 +2437,17 @@ def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
     return out_pdf
 
 
-# The theme font slots a document's or a workbook's template sets (its heading and body fonts); the display and
-# the code font belong to the master's layouts and the kit, which a document does not use.
+# The theme font slots a document's template sets (its heading and body fonts) and a workbook's (the body font
+# only: every cell style of the sheet template is in it); the display and the code font belong to the master's
+# layouts and the kit, which neither uses.
 OFFICE_FONT_SLOTS = ("major", "minor")
+SHEET_FONT_SLOTS = ("minor",)
 
 
 def token_fonts(slots=None) -> list:
     """The font names the package's tokens name (`fonts` and `theme.fonts`: a name, a list or a mapping), sorted.
-    With `slots`, only those slots of `theme.fonts`: the fonts a doc or sheet template uses."""
+    With `slots` and a `theme.fonts` mapping that holds at least one of them, only those slots: the fonts a doc
+    or sheet template uses. Any other shape of the tokens names its fonts without slots: every font counts."""
     found = set()
 
     def walk(v):
@@ -2459,8 +2462,8 @@ def token_fonts(slots=None) -> list:
 
     tok = tokens()
     theme_fonts = tok["theme"].get("fonts")
-    if slots is not None:
-        walk([theme_fonts[k] for k in slots if isinstance(theme_fonts, dict) and k in theme_fonts])
+    if slots is not None and isinstance(theme_fonts, dict) and any(k in theme_fonts for k in slots):
+        walk([theme_fonts[k] for k in slots if k in theme_fonts])
         return sorted(found)
     walk(tok.get("fonts"))
     walk(theme_fonts)
@@ -2504,8 +2507,8 @@ def pdf_fonts(pdf: Path, error=DeckError) -> set:
 
 
 def check_pdf(pdf: Path, error=DeckError, slides=None, slots=None) -> None:
-    """The page count (the slides, or at least one) and the tokens' fonts, embedded (for a doc or sheet only the
-    theme `slots` its template uses); `error` names what fails."""
+    """The page count (the slides, or at least one) and the tokens' fonts, embedded (for a doc or sheet the fonts
+    `token_fonts` finds for the theme `slots` its template uses); `error` names what fails."""
     pages = pdf_pages(pdf, error)
     if slides is not None and pages != slides:
         raise error(f"the PDF has {pages} pages for {slides} slides")
