@@ -10,9 +10,11 @@ table style by its chain and the `rFonts` of its `tblStylePr` conditions. An xls
 part: the font of each cell format a cell with a value uses, plus the `rFont` of the rich runs of the shared
 and inline strings those cells hold.
 
-The rule is that a miss is never waved through. A file that cannot be read, that names no font, or in which
-a style or cell format in use resolves to no font, gives an empty list: the caller then falls back to the
-tokens' fonts, so nothing is waved through that was not read.
+The rule is that a miss is never waved through: the list is either every font the file renders with, or
+empty, never a part of them. A file that cannot be read, that names no font, that names a part it does not
+hold, in which a style or cell format in use resolves to no font, or in which a theme slot set on a run or
+style cannot be resolved, gives an empty list: the caller then falls back to the tokens' fonts, so nothing is
+waved through that was not read.
 
 Deliberate omissions: only the latin slot counts (`ascii`, with a theme slot before it; `hAnsi` only when
 `ascii` is absent), `eastAsia` and `cs` are ignored because LibreOffice sets Western text in the `ascii`
@@ -34,11 +36,23 @@ BODY_PARTS = re.compile(r"word/(document|header|footer|footnotes|endnotes)\d*\.x
 SHEET_PARTS = re.compile(r"xl/worksheets/[^/]+\.xml")
 
 
+class Unread(Exception):
+    """Something the file names that cannot be read: the result would be a part of its fonts, so it is []."""
+
+
 def _xml(z, name):
     try:
         return etree.fromstring(z.read(name), etree.XMLParser(resolve_entities=False, no_network=True))
     except KeyError:
         return None
+
+
+def _named(z, name):
+    """The part `name`, which the file names, so it has to be there."""
+    root = _xml(z, name)
+    if root is None:
+        raise Unread(f"{name} is named but not in the file")
+    return root
 
 
 def _rels(z, part):
@@ -48,7 +62,9 @@ def _rels(z, part):
     out = []
     for rel in root.iter(f"{REL}Relationship") if root is not None else ():
         target = rel.get("Target")
-        if target and rel.get("TargetMode") != "External":
+        if not target:
+            raise Unread(f"a relationship of {part or 'the package'} has no target")
+        if rel.get("TargetMode") != "External":
             path = target.lstrip("/") if target.startswith("/") else posixpath.join(folder, target)
             out.append((rel.get("Id"), (rel.get("Type") or "").rsplit("/", 1)[-1], posixpath.normpath(path)))
     return out
@@ -74,7 +90,8 @@ def _theme(z, rels):
 
 
 def _font(rfonts, theme):
-    """The latin font an `rFonts` names: its theme slot when it has one, else the font itself."""
+    """The latin font an `rFonts` names: its theme slot when it has one, else the font itself; None when it
+    sets no latin font, and Unread when it sets a theme slot the theme does not resolve and no font beside it."""
     if rfonts is None:
         return None
     for attr in ("ascii", "hAnsi"):
@@ -83,6 +100,8 @@ def _font(rfonts, theme):
             return themed
         if rfonts.get(f"{W}{attr}"):
             return rfonts.get(f"{W}{attr}")
+        if slot:
+            raise Unread(f"the theme slot {slot} resolves to no font")
     return None
 
 
@@ -100,7 +119,7 @@ def _docx(z):
         names.append(by_id[ref.get(f"{R}id")][1])
     if not rels:
         names = [n for n in z.namelist() if BODY_PARTS.fullmatch(n)]
-    parts = [body if n == main else _xml(z, n) for n in dict.fromkeys(names)]
+    parts = [body if n == main else _named(z, n) for n in dict.fromkeys(names)]
     styles = _xml(z, next((p for _, kind, p in rels if kind == "styles"), "word/styles.xml"))
     if styles is None:
         return []
@@ -130,10 +149,10 @@ def _docx(z):
 
     defaults = _font(styles.find(f"{W}docDefaults/{W}rPrDefault/{W}rPr/{W}rFonts"), theme)
     paragraph = {s.get(f"{W}styleId") for s in by_style.values()
-                 if s.get(f"{W}type") == "paragraph" and s.get(f"{W}default") in ("1", "true")}
+                 if s.get(f"{W}type") == "paragraph" and s.get(f"{W}default") in ("1", "true", "on")}
     paragraph = paragraph or {None}  # no default paragraph style: the document defaults stand for it
     character, tables, found = set(), set(), set()
-    for root in (p for p in parts if p is not None):
+    for root in parts:
         paragraph |= {e.get(f"{W}val") for e in root.iter(f"{W}pStyle")}
         character |= {e.get(f"{W}val") for e in root.iter(f"{W}rStyle")}
         tables |= {e.get(f"{W}val") for e in root.iter(f"{W}tblStyle")}
@@ -164,8 +183,8 @@ def _xlsx(z):
     fonts = [f.find(f"{S}name") for f in styles.findall(f"{S}fonts/{S}font")]
     xfs = styles.findall(f"{S}cellXfs/{S}xf")
     used, found = set(), set()
-    for sheet in (_xml(z, n) for n in sheets):
-        for cell in sheet.iter(f"{S}c") if sheet is not None else ():
+    for sheet in (_named(z, n) for n in sheets):
+        for cell in sheet.iter(f"{S}c"):
             if not any(cell.find(f"{S}{tag}") is not None for tag in ("v", "is", "f")):
                 continue
             used.add(cell.get("s") or "0")
@@ -176,10 +195,15 @@ def _xlsx(z):
                     return []  # a shared string that is not there: its runs cannot be read
                 rich = shared[int(value)]
             for rfont in rich.iter(f"{S}rFont") if rich is not None else ():
+                if not rfont.get("val"):
+                    return []  # a run font without a name: the run's font is not known
                 found.add(rfont.get("val"))
     for s in used:
         try:
-            name = fonts[int(xfs[int(s)].get("fontId", 0))]
+            xf, font = int(s), int(xfs[int(s)].get("fontId", 0))
+            if xf < 0 or font < 0:  # a negative index would name another format or font, not none
+                raise IndexError(xf, font)
+            name = fonts[font]
         except (IndexError, ValueError):
             return []  # a cell format, or the font it points at, that does not exist
         if name is None or not name.get("val"):

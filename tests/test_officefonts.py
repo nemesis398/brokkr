@@ -174,17 +174,62 @@ def test_a_malformed_part_is_the_fallback_not_a_traceback(tmp_path):
         assert docx_fonts(make(tmp_path, parts)) == []
 
 
+THEME = ('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme>'
+         '<a:majorFont><a:latin typeface="Major"/></a:majorFont></a:fontScheme></a:themeElements></a:theme>')
+MINOR = rf(**{"w:asciiTheme": "minorHAnsi"})  # the theme above has no minor font: this slot resolves to nothing
+
+
+@pytest.mark.parametrize("where", ["run", "paragraph", "character", "table", "defaults"])
+@pytest.mark.parametrize("theme", [None, THEME], ids=["no-theme", "no-minor-font"])
+def test_a_theme_slot_that_cannot_be_resolved_is_incomplete(tmp_path, where, theme):
+    cond = f'<w:tblStylePr w:type="firstRow"><w:rPr>{MINOR}</w:rPr></w:tblStylePr>'
+    st = styles_xml(style("Normal", default=True), style("P", MINOR), style("C", MINOR, typ="character"),
+                    style("T", typ="table", extra=cond), defaults=MINOR if where == "defaults" else rf("Base"))
+    inner = {"run": para(run=f"<w:rPr>{MINOR}</w:rPr>"), "paragraph": para(style_id="P"),
+             "character": para(run='<w:rPr><w:rStyle w:val="C"/></w:rPr>'),
+             "table": '<w:tbl><w:tblPr><w:tblStyle w:val="T"/></w:tblPr></w:tbl>', "defaults": para()}[where]
+    extra = {"word/theme/theme1.xml": theme} if theme else {}
+    assert docx_fonts(docx(tmp_path, body(inner), st, extra)) == []
+
+
+def test_a_theme_slot_beside_its_own_font_falls_back_to_the_font(tmp_path):
+    run = f"<w:rPr>{rf('Own', **{'w:asciiTheme': 'minorHAnsi'})}</w:rPr>"
+    assert docx_fonts(docx(tmp_path, body(para(run=run)), DEFAULT_ONLY)) == ["Base", "Own"]
+
+
+@pytest.mark.parametrize("kind", ["header", "footnotes"])
+def test_a_part_that_is_named_but_missing_is_incomplete(tmp_path, kind):
+    sect = '<w:sectPr><w:headerReference r:id="x1"/></w:sectPr>' if kind == "header" else ""
+    path = docx(tmp_path, body(para(), sect), DEFAULT_ONLY, doc_rels=(("x1", kind, kind + "1.xml"),))
+    assert docx_fonts(path) == []
+
+
+def test_a_default_paragraph_style_marked_on_is_the_default(tmp_path):
+    st = styles_xml(style("Normal", rf("Norm"), default=True).replace('w:default="1"', 'w:default="on"'),
+                    defaults=rf("Base"))
+    assert docx_fonts(docx(tmp_path, body(para()), st)) == ["Norm"]
+
+
+def test_a_relationship_without_a_target_is_incomplete(tmp_path):
+    path = docx(tmp_path, body(para()), DEFAULT_ONLY,
+                {"word/_rels/document.xml.rels": f'<Relationships xmlns="{PKG}"><Relationship Id="rs" '
+                 f'Type="{REL}/styles" Target="styles.xml"/><Relationship Id="n" Type="{REL}/footnotes"/>'
+                 "</Relationships>"})
+    assert docx_fonts(path) == []
+
+
 # --- xlsx ---------------------------------------------------------------------------
 
 def fonts_xml(*names):
     return "".join("<font>" + (f'<name val="{n}"/>' if n else "") + "</font>" for n in names)
 
 
-def xlsx(tmp_path, cells, fonts=("Calibri",), xfs=(0,), shared=None):
+def xlsx(tmp_path, cells, fonts=("Calibri",), xfs=(0,), shared=None, sheets=("sheet1.xml",)):
     xf = "".join(f'<xf fontId="{i}"/>' for i in xfs)
+    ws = [(f"w{i}", "worksheet", "worksheets/" + n) for i, n in enumerate(sheets)]  # sheet1.xml is the one there
     parts = {"[Content_Types].xml": "<Types/>", "_rels/.rels": rels(("r1", "officeDocument", "xl/workbook.xml")),
              "xl/workbook.xml": f"<workbook {SS}/>",
-             "xl/_rels/workbook.xml.rels": rels(("s", "styles", "styles.xml"), ("w", "worksheet", "worksheets/sheet1.xml")),
+             "xl/_rels/workbook.xml.rels": rels(("s", "styles", "styles.xml"), *ws),
              "xl/styles.xml": f"<styleSheet {SS}><fonts>{fonts_xml(*fonts)}</fonts><cellXfs>{xf}</cellXfs></styleSheet>",
              "xl/worksheets/sheet1.xml": f"<worksheet {SS}><sheetData><row>{cells}</row></sheetData></worksheet>"}
     if shared is not None:
@@ -221,3 +266,17 @@ def test_a_cell_format_that_resolves_to_no_font_is_incomplete(tmp_path, kw):
 def test_an_unreadable_file_gives_the_fallback(tmp_path):
     bad = make(tmp_path, {"xl/styles.xml": b"<oops"})
     assert xlsx_fonts(bad) == [] and docx_fonts(bad) == [] and office_fonts(bad, "pptx") == []
+
+
+def test_a_worksheet_that_is_named_but_missing_is_incomplete(tmp_path):
+    assert xlsx_fonts(xlsx(tmp_path, '<c><v>1</v></c>', sheets=("sheet1.xml", "sheet2.xml"))) == []
+
+
+def test_a_negative_index_is_no_cell_format_and_no_font(tmp_path):
+    assert xlsx_fonts(xlsx(tmp_path, '<c s="-1"><v>1</v></c>', fonts=("A", "B"), xfs=(0, 1))) == []
+    assert xlsx_fonts(xlsx(tmp_path, '<c><v>1</v></c>', fonts=("A", "B"), xfs=(-1,))) == []
+
+
+def test_a_rich_run_font_without_a_name_is_incomplete(tmp_path):
+    cells = '<c t="inlineStr"><is><r><rPr><rFont/></rPr><t>a</t></r></is></c>'
+    assert xlsx_fonts(xlsx(tmp_path, cells)) == []
