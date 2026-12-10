@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 - 2026-12-10
 
 - `doc pdf` demands only the heading and body font (the theme's `major` and `minor` fonts) and
   `sheet pdf` only the body font (`minor`), the fonts their templates set, not every font the tokens
