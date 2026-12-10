@@ -17,7 +17,7 @@ from copy import copy
 from functools import partial
 from pathlib import Path
 
-from .deck import LANGUAGES, package, read_source, token_colors, write_pdf, OFFICE_FONT_SLOTS
+from .deck import LANGUAGES, OFFICE_FONT_SLOTS, package, read_source, token_colors, write_pdf
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
 from .doc import _text as _doc_text
 from .package import SHEET_COLUMNS, SHEET_STYLES

@@ -15,7 +15,18 @@ import subprocess  # noqa: F401
 import tempfile
 from pathlib import Path
 
-from .deck import LANGUAGES, _pdf_to_png, _plain, _render_tools, builder_pdf, package, read_source, token_colors, write_pdf, OFFICE_FONT_SLOTS
+from .deck import (
+    LANGUAGES,
+    OFFICE_FONT_SLOTS,
+    _pdf_to_png,
+    _plain,
+    _render_tools,
+    builder_pdf,
+    package,
+    read_source,
+    token_colors,
+    write_pdf,
+)
 from .morph_test import BUILDER_DIR  # noqa: F401  (tests locate the builder through doc and sheet)
 from .package import DOC_STYLES
 
