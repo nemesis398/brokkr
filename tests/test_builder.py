@@ -360,6 +360,17 @@ def test_an_optional_page_role_that_is_no_hex_color_is_refused_by_key(role, bad)
     assert "\n" not in str(err.value)
 
 
+@pytest.mark.parametrize("where,key", [("page", "ground"), ("page", "text"), ("page", "rule_soft"),
+                                       ("theme", "bg1"), ("theme", "accent6"), ("theme", "folHlink")])
+@pytest.mark.parametrize("bad", ["#12345", '#123456"/><w:x', "red"])
+def test_a_theme_or_page_color_that_is_no_hex_color_is_refused_by_key(where, key, bad):
+    spec = serif.spec()
+    getattr(spec.flavors[0], where)[key] = bad
+    with pytest.raises(ValueError, match=rf"{where}\.{key} is a color like #RRGGBB") as err:
+        spec.check()
+    assert "\n" not in str(err.value)
+
+
 def test_the_title_rule_role_draws_a_rule_under_the_doc_title(built, restyled):
     assert "<w:pBdr>" not in _doc_style(built / "paper", "Title")
     border = re.search(r"<w:pBdr><w:bottom ([^>]*)/></w:pBdr>", _doc_style(restyled, "Title"))

@@ -170,13 +170,15 @@ class Spec:
             missing = [k for k in THEME_SLOTS if k not in fl.theme] + [k for k in PAGE_ROLES if k not in fl.page]
             if missing:
                 raise ValueError(f"{self.name}-{fl.name}: the flavor's theme and page lack {missing}")
-            for role in OPTIONAL_PAGE_ROLES:  # they reach a style's XML attribute, so they pass the check every color passes
-                if role in fl.page:
-                    try:
-                        hex_color(fl.page[role], f"page.{role}")
-                    except PackageError:
-                        raise ValueError(f"{self.name}-{fl.name}: page.{role} is a color like #RRGGBB, "
-                                         f"not {fl.page[role]!r}") from None
+            # Every theme and page color reaches an XML attribute (the theme, a style), so each passes the check
+            # every color passes.
+            colors = [(f"theme.{k}", fl.theme[k]) for k in THEME_SLOTS]
+            colors += [(f"page.{k}", fl.page[k]) for k in PAGE_ROLES + OPTIONAL_PAGE_ROLES if k in fl.page]
+            for key, value in colors:
+                try:
+                    hex_color(value, key)
+                except PackageError:
+                    raise ValueError(f"{self.name}-{fl.name}: {key} is a color like #RRGGBB, not {value!r}") from None
             if fl.title_slot not in THEME_SLOTS:
                 raise ValueError(f"{self.name}-{fl.name}: the title slot {fl.title_slot!r} is not one of {THEME_SLOTS}")
             if self.design is None:
