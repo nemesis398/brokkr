@@ -730,6 +730,11 @@ def _next_id(slide):
     return max(ids + [1]) + 1
 
 
+def _shape_name(name):
+    """A pictogram's name for its shape: the library name whole, an own SVG by its file name."""
+    return name if name in pictograms() else Path(name).name
+
+
 def _add_pictogram(slide, name, box):
     """A picture of the pictogram in `box` (slide EMU), on top of the slide's shapes."""
     from pptx.oxml import parse_xml
@@ -738,7 +743,7 @@ def _add_pictogram(slide, name, box):
     dark = _dark_at(slide, (x, y, cx, cy))
     sid = _next_id(slide)
     pic = parse_xml(
-        f'<p:pic {nsdecls("p", "a", "r")}><p:nvPicPr><p:cNvPr id="{sid}" name="Pictogram {Path(name).stem} {sid}"/>'
+        f'<p:pic {nsdecls("p", "a", "r")}><p:nvPicPr><p:cNvPr id="{sid}" name="Pictogram {_shape_name(name)} {sid}"/>'
         f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
         f'<p:blipFill><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
         f'<p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'

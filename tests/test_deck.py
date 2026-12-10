@@ -1,4 +1,5 @@
 """deck.yaml to pptx on a package's own layouts, proven on the plain fixture package."""
+import json
 import os
 import re
 import shutil
@@ -1261,3 +1262,45 @@ def test_a_kit_mark_counts_only_with_a_ref_the_library_knows(tmp_path):
 def test_xml_from_a_package_resolves_no_entity():
     root = deck._xml(b'<!DOCTYPE x [<!ENTITY e "boom">]><x>&e;</x>')
     assert "boom" not in "".join(root.itertext())
+
+
+@pytest.fixture
+def variant(tmp_path, plain):
+    """A copy of the plain package, its manifest changed by edit(data, root), built with until the test ends."""
+    def make(edit):
+        root = tmp_path / "variant"
+        shutil.copytree(plain.root, root)
+        data = yaml.safe_load((root / "design.yaml").read_text(encoding="utf-8"))
+        edit(data, root)
+        (root / "design.yaml").write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+        deck.use(root)
+        return deck.package()
+    yield make
+    deck.use(plain)
+
+
+def test_without_chapter_and_agenda_lists_the_types_own_layouts_count(tmp_path, variant):
+    def edit(data, root):
+        del data["layouts"]["chapter"], data["layouts"]["agenda"]
+    pkg = variant(edit)
+    assert pkg.get("layouts.chapter", None) is None and pkg.get("layouts.agenda", None) is None
+    assert deck._layouts_of("chapter") == {"Chapter"} and deck._layouts_of("agenda") == {"Agenda"}
+    out = tmp_path / "o.pptx"
+    deck.build_pptx(write_deck(tmp_path, dict(BASE, slides=[
+        AGENDA, {"type": "chapter", "claim": "Target picture", "elements": ["What changes"]}])), out)
+    strip = sorted(sh.name for sh in Presentation(out).slides[1].shapes if sh.name.startswith("!!agenda-"))
+    assert strip == ["!!agenda-1", "!!agenda-2", "!!agenda-3"]  # the chapter still carries its strip
+    assert deck.check_pptx(out) == []
+
+
+def test_a_pictogram_name_with_a_dot_names_its_shape_whole(tmp_path, variant):
+    def edit(data, root):
+        index = root / "library" / "pictograms" / "index.json"
+        entries = json.loads(index.read_text(encoding="utf-8"))
+        entries["pictograms"] += [{"name": "rack.v2", "variant": v, "file": f"server-{v}.svg"}
+                                  for v in ("light", "dark")]
+        index.write_text(json.dumps(entries), encoding="utf-8")
+    variant(edit)
+    out = kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": "rack.v2"}])
+    names = [sh.name for sh in all_shapes(Presentation(out).slides[0].shapes) if sh.shape_type == 13]
+    assert any(re.fullmatch(r"Pictogram rack\.v2 \d+", n) for n in names), names
