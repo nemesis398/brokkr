@@ -149,10 +149,16 @@ def test_the_render_container_gets_no_network(tmp_path, monkeypatch, render):
     monkeypatch.setattr(mod.shutil, "which", lambda name: "/bin/true")
     monkeypatch.setattr(mod.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or type("R", (), {"returncode": 1, "stderr": ""})())
     src = tmp_path / "in.bin"
-    src.write_bytes(b"")
-    with pytest.raises(RuntimeError, match="no PDF"):
-        doc.render_pages(src, tmp_path / "png", "docx") if render == "doc" else deck.render(src, tmp_path / "png")
-    assert calls and calls[0][:2] == ["podman", "run"] and "--network=none" in calls[0]
+    if render == "doc":
+        docx.Document().save(str(src))
+    else:
+        from pptx import Presentation
+        Presentation().save(str(src))
+    error, call = (doc.DocError, lambda: doc.render(src, tmp_path / "png")) if render == "doc" else (
+        deck.DeckError, lambda: deck.render(src, tmp_path / "png"))
+    with pytest.raises(error, match="no PDF"):
+        call()
+    assert calls and calls[0][1:3] == ["run", "--rm"] and "--network=none" in calls[0]
 
 
 # --- what the package decides --------------------------------------------------

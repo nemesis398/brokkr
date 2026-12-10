@@ -4,8 +4,12 @@
     python3 -m brokkr deck check [--package DIR] DECK.pptx
     python3 -m brokkr deck fields [--package DIR] KIT#SLIDE
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
+    python3 -m brokkr deck|doc|sheet pdf [--package DIR] IN OUT.pdf   (the builder's PDF, checked)
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
+    python3 -m brokkr palette [--package DIR] [--out FILE]   (diagram profile for galdr's diagram skill)
+    python3 -m brokkr icons [--package DIR] SOURCE OUT_DIR [--set web,pwa,android,ios]
+    python3 -m brokkr signature [--package DIR] PERSON.yaml OUT_DIR   (a filled, checked mail signature)
 
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
@@ -13,7 +17,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, sheet
+from . import deck, doc, icons, palette, sheet, signature
 from .package import PackageError, discover
 
 
@@ -22,32 +26,46 @@ def _parser():
     tools = p.add_subparsers(dest="tool", required=True)
     for tool, help, commands in (
             ("deck", "pptx decks on the package's master",
-             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")))),
+             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")), ("pdf", ("pptx", "out_pdf")))),
             ("doc", "docx documents on the package's doc template",
-             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")))),
+             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")), ("pdf", ("path", "out_pdf")))),
             ("sheet", "xlsx workbooks on the package's sheet template",
-             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir"))))):
+             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")), ("pdf", ("path", "out_pdf"))))):
         cmds = tools.add_parser(tool, help=help).add_subparsers(dest="cmd", required=True)
         for name, args in commands:
             c = cmds.add_parser(name)
             c.add_argument("--package", metavar="DIR")
             for a in args:
                 c.add_argument(a)
+    pal = tools.add_parser("palette", help="the package's diagram palette as a diagram-skill profile")
+    pal.add_argument("--package", metavar="DIR")
+    pal.add_argument("--out", metavar="FILE")
+    ic = tools.add_parser("icons", help="web, PWA, Android and iOS icons from one square source")
+    ic.add_argument("--package", metavar="DIR")
+    ic.add_argument("--set", default=",".join(icons.SETS), help="comma separated: " + ", ".join(icons.SETS))
+    ic.add_argument("source")
+    ic.add_argument("out_dir")
+    c = tools.add_parser("signature", help="a mail signature from the package's template and a person file")
+    c.add_argument("--package", metavar="DIR")
+    c.add_argument("person")
+    c.add_argument("out_dir")
     return p
 
 
-OFFICE = {"doc": (doc.build_docx, doc.check_docx, doc.render),
-          "sheet": (sheet.build_xlsx, sheet.check_xlsx, sheet.render)}
+OFFICE = {"doc": (doc.build_docx, doc.check_docx, doc.render, doc.pdf),
+          "sheet": (sheet.build_xlsx, sheet.check_xlsx, sheet.render, sheet.pdf)}
 
 
 def _office(a):
-    build, check, render = OFFICE[a.tool]
+    build, check, render, pdf = OFFICE[a.tool]
     if a.cmd == "build":
         build(Path(a.src), Path(a.out))
     elif a.cmd == "check":
         problems = check(Path(a.path))
         print("\n".join(problems) or "ok")
         return 1 if problems else 0
+    elif a.cmd == "pdf":
+        print(pdf(Path(a.path), Path(a.out_pdf)))
     else:
         for p in render(Path(a.path), Path(a.out_dir)):
             print(p)
@@ -57,7 +75,19 @@ def _office(a):
 def main(argv=None):
     a = _parser().parse_args(argv)
     try:
+        if a.tool == "palette":
+            print(palette.write(discover(a.package), a.out))
+            return 0
+        if a.tool == "signature":
+            for p in signature.build(discover(a.package), Path(a.person), Path(a.out_dir)):
+                print(p)
+            return 0
         deck.use(discover(a.package))
+        if a.tool == "icons":
+            for p in icons.export(deck.package(), Path(a.source), Path(a.out_dir),
+                                  [x for x in a.set.split(",") if x]):
+                print(p)
+            return 0
         if a.tool != "deck":
             return _office(a)
         if a.cmd == "build":
@@ -73,7 +103,9 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
-    except (deck.DeckError, doc.DocError, sheet.SheetError, PackageError, FileNotFoundError) as e:
+        elif a.cmd == "pdf":
+            print(deck.pdf(Path(a.pptx), Path(a.out_pdf)))
+    except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, signature.SignatureError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
 

@@ -7,8 +7,11 @@ package's manifest `design.yaml` and builds from them.
 It holds three generators: `deck`, a pptx deck from one `deck.yaml` on the package's
 master, with the package's kit compositions, pictograms, code boxes and motion; `doc`, a
 docx from one `doc.yaml` on the package's document template; and `sheet`, an xlsx from
-one `sheet.yaml` on the package's sheet template. The presentation skill
-(`skills/presentation/`) plans a deck and lints its story before the build.
+one `sheet.yaml` on the package's sheet template. Three more commands read the same
+package: `palette` writes its diagram palette, `icons` exports web, PWA, Android and iOS
+icons from one square source, and `signature` builds a mail signature from a person file.
+The presentation skill (`skills/presentation/`) plans a deck and lints its story before
+the build.
 
 ## Use
 
@@ -19,11 +22,36 @@ python3 -m brokkr deck fields --package DIR KIT#SLIDE
 python3 -m brokkr deck render --package DIR out.pptx out_dir/
 python3 -m brokkr doc build   --package DIR doc.yaml out.docx      # and check, render
 python3 -m brokkr sheet build --package DIR sheet.yaml out.xlsx    # and check, render
+python3 -m brokkr deck pdf    --package DIR out.pptx out.pdf       # and doc, sheet: a PDF
+python3 -m brokkr palette     --package DIR [--out FILE]
+python3 -m brokkr icons       --package DIR [--set web,pwa,android,ios] art.svg out_dir/
+python3 -m brokkr signature   --package DIR person.yaml out_dir/
 python3 skills/presentation/lint.py lint --package DIR deck.yaml
 ```
 
 Without `--package`, brokkr takes `BROKKR_PACKAGE`, then the nearest directory above
 its own copy that holds a `design.yaml` (for a package that vendors brokkr).
+
+`pdf` turns a pptx, docx or xlsx into a PDF (a deck: one page per slide) and refuses one
+that has no page or lacks the tokens' fonts; it needs `pdfinfo` and `pdffonts` (poppler).
+
+`palette` writes the `diagram:` section as the flat JSON profile the diagram skill reads,
+by default to `diagram-profiles/<name>.json` in the package.
+
+`icons` takes a square SVG or a PNG of at least 1024 px and writes the favicon set, the
+PWA icons with a maskable one and a `manifest.webmanifest`, the Android mipmaps and the
+iOS `AppIcon.appiconset` with its `Contents.json`, each file checked against the size it
+states. `--set` picks some of them. The iOS images carry no alpha channel.
+
+`signature` fills the package's HTML and text templates from a person file, a YAML
+mapping of field to value (`name`, `role`, `mail` and whatever the templates use), and
+writes `signature.html` and `signature.txt`. A template uses `${field}` for a value of
+the person file and `${color_<name>}` for a color of the package; a field the person
+lacks is named. The result is checked before it is written: one `prefers-color-scheme:
+dark` rule and no other style block, no external stylesheet or script, images and
+`url()` only under `logo_url_prefix`, links only `mailto:`, `tel:`, `https:` or under
+it, no width above 600 px, a contrast of 4.5:1 for every text against its nearest
+declared background (or `roles.ground`), and a text twin that holds what the HTML shows.
 
 A code element (`code: true` in `deck.yaml`) takes `lang`, a Pygments lexer name, for
 syntax colors from the package's `code.syntax`; `image: true` renders it with Charm's
@@ -69,7 +97,12 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `rules.language.<code>` | optional, for the lint, per deck language: `pronouns` (matched as written) and `pronouns_any_case`, which the lint names on a slide; `abbreviations` as written (`"e. g."`), whose full stop ends no sentence; `ordinals: true` when a number with a full stop is an ordinal |
 | `layouts.quote` | optional, a list of layout names: the quote layouts (default: the `quote` type's own) |
 | `kits.furniture` | a list of the shape-name prefixes of kit furniture a composition leaves out |
+| `diagram.*` | optional, needed by `palette`: `background`, `text`, `muted`, `line` (token color names), `accents` (six or more token color names), `roles` (`primary`, `secondary`, `before`, `after`: indexes into `accents`), `tint` (0 to 1), `font_family` (an Excalidraw font id), and optionally `roughness` (0 to 2), `name` and `description` |
+| `signature.*` | optional, needed by `signature`: `html` and `text`, the template files in the package, and `logo_url_prefix`, the one `https://` address, ending in `/`, an image may load from (without it no image may) |
 | `env` | optional: defaults for the variables paths start at |
+
+The person file is a YAML mapping of field to value, for example `name: Ada Example`,
+`role: Head of Examples`, `mail: ada@example.com`. An empty value counts as missing.
 
 `tests/fixtures/plain/` is a whole package built from python-pptx's default template;
 `build.py` writes its master, tokens, kits and library index, and `office.py` its doc and

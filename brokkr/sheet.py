@@ -16,7 +16,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from .deck import LANGUAGES, package, read_source, token_colors
+from .deck import LANGUAGES, package, read_source, token_colors, write_pdf
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
 from .doc import _text as _doc_text
 from .package import SHEET_COLUMNS, SHEET_STYLES
@@ -220,11 +220,26 @@ def _rgb(color):
     return v[-6:].upper() if isinstance(v, str) else None
 
 
+def _open_xlsx(path):
+    """The workbook at `path`; a file that is no xlsx is refused by its path in one line."""
+    import zipfile
+
+    import openpyxl
+    from lxml import etree
+    from openpyxl.utils.exceptions import InvalidFileException
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"{path}: no such file")
+    try:
+        return openpyxl.load_workbook(str(path))
+    except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError, etree.XMLSyntaxError) as e:
+        raise SheetError(f"{path}: not an xlsx file ({' '.join(str(e).split())[:200]})") from None
+
+
 def check_xlsx(xlsx: Path) -> list:
     """Every way the built workbook leaves the template, one line each; empty when it does not."""
     import openpyxl
     master = {s.name: s for s in openpyxl.load_workbook(str(package().file("sheet_template")))._named_styles}
-    wb = openpyxl.load_workbook(str(xlsx))
+    wb = _open_xlsx(xlsx)
     allowed = token_colors()
     problems = []
     for ws in wb:
@@ -252,5 +267,11 @@ def check_xlsx(xlsx: Path) -> list:
 
 
 def render(xlsx: Path, out_dir: Path, dpi: int = 80) -> list:
-    return render_pages(xlsx, out_dir, "xlsx", dpi)
+    _open_xlsx(xlsx)
+    return render_pages(xlsx, out_dir, "xlsx", dpi, SheetError)
 
+
+def pdf(xlsx: Path, out_pdf: Path) -> Path:
+    """The workbook as a PDF of at least one page with the tokens' fonts embedded."""
+    _open_xlsx(xlsx)
+    return write_pdf(xlsx, "xlsx", out_pdf, SheetError)

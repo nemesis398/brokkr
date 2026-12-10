@@ -1,8 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "brokkr",
-  "version": "0.1.0",
-  "description": "Design generators driven by a design package: a pptx deck from one deck.yaml on the package's own master, with its kit compositions, pictograms, code boxes and motion; a docx from doc.yaml and an xlsx from sheet.yaml on its templates; and a presentation skill that plans a deck and lints its story.",
+  "version": "0.2.0",
+  "description": "Design generators driven by a design package: a pptx deck from one deck.yaml on the package's own master, with its kit compositions, pictograms, code boxes and motion; a docx from doc.yaml and an xlsx from sheet.yaml on its templates; PDFs of all three; a diagram palette profile, web, PWA, Android and iOS icon sets and a checked mail signature from the same package; and a presentation skill that plans a deck and lints its story.",
   "author": {
     "name": "nemesis398",
     "url": "https://github.com/nemesis398"

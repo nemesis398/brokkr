@@ -10,13 +10,13 @@ not the template's, a direct size below the style's, or a color outside the pack
   python3 -m brokkr doc check [--package DIR] OUT.docx
   python3 -m brokkr doc render [--package DIR] OUT.docx PNG_DIR   (needs podman and pdftoppm)
 """
-import shutil
-import subprocess
+import shutil  # noqa: F401  (tests patch doc.shutil and doc.subprocess, the same modules deck uses)
+import subprocess  # noqa: F401
 import tempfile
 from pathlib import Path
 
-from .deck import LANGUAGES, _plain, package, read_source, token_colors
-from .morph_test import BUILDER_DIR, IMAGE
+from .deck import LANGUAGES, _pdf_to_png, _plain, _render_tools, builder_pdf, package, read_source, token_colors, write_pdf
+from .morph_test import BUILDER_DIR  # noqa: F401  (tests locate the builder through doc and sheet)
 from .package import DOC_STYLES
 
 DOC_KEYS = {"title", "subtitle", "language", "blocks"}
@@ -232,10 +232,24 @@ def _style_size(styles, style_id):
     return None
 
 
+def _open_docx(path):
+    """The document at `path`; a file that is no docx is refused by its path in one line."""
+    import zipfile
+
+    import docx
+    from docx.opc.exceptions import PackageNotFoundError
+    from lxml import etree
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"{path}: no such file")
+    try:
+        return docx.Document(str(path))
+    except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError, etree.XMLSyntaxError) as e:
+        raise DocError(f"{path}: not a docx file ({' '.join(str(e).split())[:200]})") from None
+
+
 def check_docx(docx_path: Path) -> list:
     """Every way the built document leaves the template, one line each; empty when it does not."""
-    import docx
-    d = docx.Document(str(docx_path))
+    d = _open_docx(docx_path)
     problems = []
     allowed = token_colors()
     ids = set(d.styles.element.xpath("w:style/@w:styleId"))
@@ -274,32 +288,27 @@ def check_docx(docx_path: Path) -> list:
 
 # --- the render ---------------------------------------------------------------
 
-def render_pages(path: Path, out_dir: Path, fmt: str, dpi: int = 80) -> list:
-    """One PNG per page (out_dir/page-N.png) through Document Builder (to PDF) and pdftoppm."""
-    pdftoppm = shutil.which("pdftoppm")
-    if not pdftoppm:
-        raise RuntimeError("pdftoppm is not on PATH (nix shell nixpkgs#poppler-utils)")
+def render_pages(path: Path, out_dir: Path, fmt: str, dpi: int = 80, error=DocError) -> list:
+    """One PNG per page (out_dir/page-N.png) through Document Builder (to PDF) and pdftoppm.
+
+    The caller has opened `path` already; what goes wrong here is raised as `error`."""
+    pdftoppm, _ = _render_tools(error)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("page-*.png"):
         old.unlink()
     with tempfile.TemporaryDirectory(prefix="doc-render-") as t:
-        work = Path(t)
-        shutil.copy(path, work / f"in.{fmt}")
-        (work / "run.docbuilder").write_text(
-            f'builder.OpenFile("/work/in.{fmt}", "{fmt}");\n'
-            'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
-        r = subprocess.run(["podman", "run", "--rm", "--network=none", "-v", f"{BUILDER_DIR / 'opt'}:/opt:ro",
-                            "-v", f"{work}:/work:Z", IMAGE,
-                            "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"],
-                           capture_output=True, text=True)
-        if not (work / "out.pdf").exists():
-            raise RuntimeError(f"Document Builder wrote no PDF (exit {r.returncode}): {r.stderr[-800:]}")
-        subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(work / "out.pdf"), str(out_dir / "page")],
-                       check=True)
+        builder_pdf(path, fmt, Path(t) / "out.pdf", error)
+        _pdf_to_png(pdftoppm, Path(t) / "out.pdf", out_dir / "page", dpi, error)
     return sorted(out_dir.glob("page-*.png"))
 
 
 def render(docx_path: Path, out_dir: Path, dpi: int = 80) -> list:
+    _open_docx(docx_path)
     return render_pages(docx_path, out_dir, "docx", dpi)
 
+
+def pdf(docx_path: Path, out_pdf: Path) -> Path:
+    """The document as a PDF of at least one page with the tokens' fonts embedded."""
+    _open_docx(docx_path)
+    return write_pdf(docx_path, "docx", out_pdf, DocError)
