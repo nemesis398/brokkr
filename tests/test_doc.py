@@ -167,6 +167,15 @@ def test_the_style_names_come_from_the_package(plain, tmp_path, monkeypatch):
     assert ("List Bullet 2", "Zweiter Punkt") in [(p.style.name, p.text) for p in d.paragraphs]
 
 
+@pytest.mark.parametrize("key, name", [("quote", "Missing Quote"), ("heading", "Missing {level}")])
+def test_a_style_the_template_lacks_is_named_before_the_build(plain, tmp_path, monkeypatch, key, name):
+    monkeypatch.setitem(plain.data["styles"], "doc", dict(plain.get("styles.doc"), **{key: name}))
+    out = tmp_path / "out.docx"
+    with pytest.raises(doc.DocError, match=f"styles.doc names .*{name.format(level=1)}.*not hold"):
+        doc.build_docx(write(tmp_path, BASE), out)
+    assert not out.exists()
+
+
 def test_the_table_text_floor_comes_from_the_package(plain, built, monkeypatch):
     tamper(built, "<w:r><w:t>Alpha", "<w:r><w:rPr><w:sz w:val=\"16\"/></w:rPr><w:t>Alpha")
     assert any("below" in p for p in doc.check_docx(built))  # 8 pt, under the floor of 9 pt

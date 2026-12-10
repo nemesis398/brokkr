@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .deck import LANGUAGES, _plain, load_yaml, package, token_colors
 from .morph_test import BUILDER_DIR, IMAGE
+from .package import DOC_STYLES
 
 DOC_KEYS = {"title", "subtitle", "language", "blocks"}
 BLOCK_KEYS = {
@@ -176,6 +177,12 @@ def build_docx(doc: Path, out: Path) -> None:
     doc, out = Path(doc), Path(out)
     data = validate(load_yaml(doc.read_text(encoding="utf-8")))
     d = docx.Document(str(package().file("doc_template")))
+    have = {st.name for st in d.styles}
+    wanted = [_style(k) for k in DOC_STYLES if k != "heading"]
+    wanted += [_style("heading").format(level=n) for n in (1, 2, 3)]
+    missing = sorted({w for w in wanted if w not in have})
+    if missing:
+        raise DocError(f"styles.doc names {missing}, which the doc template does not hold")
     body = d.element.body
     for el in list(body):
         if not el.tag.endswith("sectPr"):
