@@ -1,0 +1,8 @@
+{
+  "pictograms": [
+    {"name": "server", "variant": "light", "file": "server-light.svg"},
+    {"name": "server", "variant": "dark", "file": "server-dark.svg"},
+    {"name": "cloud", "variant": "light", "file": "cloud-light.svg"},
+    {"name": "cloud", "variant": "dark", "file": "cloud-dark.svg"}
+  ]
+}

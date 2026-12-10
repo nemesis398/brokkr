@@ -1,0 +1,52 @@
+# The plain design package: brokkr's test fixture. build.py makes its master, kits,
+# tokens and library index from python-pptx's default template; nothing here is private.
+name: plain
+paths:
+  master: master.pptx
+  tokens: tokens.json
+  library_index: library/index.json
+  pictograms_index: library/pictograms/index.json
+  kits_dir: [kits]
+layouts:
+  types:
+    title: {name: Title, slots: [1]}
+    chapter: {name: Chapter, slots: [1]}
+    agenda: {name: Agenda, slots: agenda}
+    content: {name: Content, slots: [10]}
+    two-content: {name: Two Content, slots: [1, 2]}
+    three-content: {name: Three Content, slots: [1, 2, 3]}
+    quote: {name: Quote, slots: [14, 15]}
+    title-only: {name: Title Only, slots: []}
+  source_idx: 13
+  chapter: [Chapter]
+  agenda: [Agenda]
+roles:
+  ink: night
+  accent: signal
+  accent_soft: mist
+  ground: night
+  on_ground: paper
+  number_on_light: tx2
+  number_on_dark: bg1
+sizes:
+  strip_pt: 14
+  strip_muted_pct: 65
+  display_number_pt: 60
+  bullet_scale: 1.6
+  cap_height: 0.7
+  top_margin: 400000
+code:
+  font: Courier New
+  em: 0.6
+  ground: ground
+  text: on_ground
+  key: accent_soft
+styles:
+  footer: "Plain | {title}"
+rules:
+  max_elements: 7
+  modes: [show, inform]
+  claim_end: ".?!"
+  icon_source: library
+kits:
+  furniture: [Note, Sticker, Link]
