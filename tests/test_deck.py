@@ -1328,3 +1328,17 @@ def test_an_own_svg_with_markup_characters_in_its_file_name_names_its_shape(tmp_
     out = kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": str(svg)}])
     names = [sh.name for sh in all_shapes(Presentation(out).slides[0].shapes) if sh.shape_type == 13]
     assert any(re.fullmatch(r'Pictogram a&b "c"\.svg \d+', n) for n in names), names
+
+
+@pytest.mark.parametrize("content", [b"no svg at all", b"<svg xmlns='http://www.w3.org/2000/svg'><g>"])
+def test_a_pictogram_that_does_not_render_is_refused_by_name(tmp_path, variant, content):
+    def edit(data, root):
+        folder = root / "library" / "pictograms"
+        (folder / "broken.svg").write_bytes(content)
+        index = folder / "index.json"
+        entries = json.loads(index.read_text(encoding="utf-8"))
+        entries["pictograms"] += [{"name": "broken", "variant": v, "file": "broken.svg"} for v in ("light", "dark")]
+        index.write_text(json.dumps(entries), encoding="utf-8")
+    variant(edit)
+    with pytest.raises(deck.DeckError, match="pictogram 'broken'.*broken.svg"):
+        kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": "broken"}])

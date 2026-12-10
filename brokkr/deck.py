@@ -733,17 +733,7 @@ def _pkg_size(key):
 
 @lru_cache(maxsize=None)
 def _svg_png(path):
-    svg = Path(path).read_bytes()
-    try:
-        import cairosvg
-        return cairosvg.svg2png(bytestring=svg, output_width=PICTOGRAM_PX, output_height=PICTOGRAM_PX)
-    except ImportError:
-        rsvg = shutil.which("rsvg-convert")
-        if not rsvg:
-            raise RuntimeError("a pictogram needs cairosvg or rsvg-convert for its PNG fallback "
-                               "(nix shell nixpkgs#librsvg)")
-        return subprocess.run([rsvg, "-w", str(PICTOGRAM_PX), "-h", str(PICTOGRAM_PX)], input=svg,
-                              capture_output=True, check=True).stdout
+    return codelib.png(Path(path).read_bytes(), PICTOGRAM_PX, PICTOGRAM_PX)
 
 
 def _pictogram_blip(slide, name, dark):
@@ -755,7 +745,11 @@ def _pictogram_blip(slide, name, dark):
     variant = "dark" if dark else "light"
     part = slide.part
     source = _pictogram(name)[variant]
-    _, png = part.get_or_add_image_part(io.BytesIO(_svg_png(str(source))))
+    try:
+        fallback = _svg_png(str(source))
+    except codelib.CodeError as e:
+        raise DeckError(f"pictogram {name!r} ({source}) does not render: {e}") from None
+    _, png = part.get_or_add_image_part(io.BytesIO(fallback))
     svgs = part.package.__dict__.setdefault("_svg_parts", {})
     if source not in svgs:
         svgs[source] = Part(part.package.next_partname("/ppt/media/image%d.svg"), "image/svg+xml",

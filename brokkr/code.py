@@ -183,16 +183,21 @@ def freeze_svg(ansi, pkg, size_pt, padding_pt):
 
 
 def png(svg, width_px, height_px):
-    """The SVG as a PNG of this size (cairosvg, else rsvg-convert)."""
+    """The SVG as a PNG of this size (cairosvg, else rsvg-convert); a failed render is a CodeError."""
     try:
         import cairosvg
-        return cairosvg.svg2png(bytestring=svg, output_width=width_px, output_height=height_px)
     except ImportError:
-        rsvg = shutil.which("rsvg-convert")
-        if not rsvg:
-            raise CodeError("a code image needs cairosvg or rsvg-convert for its PNG (nix shell nixpkgs#librsvg)")
-        r = subprocess.run([rsvg, "-w", str(width_px), "-h", str(height_px)], input=svg, capture_output=True)
-        if r.returncode or not r.stdout:
-            raise CodeError(f"rsvg-convert failed ({r.returncode}): "
-                            f"{r.stderr.decode('utf-8', 'replace').strip()[:300]}")
-        return r.stdout
+        cairosvg = None
+    if cairosvg is not None:
+        try:
+            return cairosvg.svg2png(bytestring=svg, output_width=width_px, output_height=height_px)
+        except Exception as e:  # the XML parser's errors and cairosvg's own: the SVG does not render
+            raise CodeError(f"cairosvg could not render the SVG: {' '.join(str(e).split())[:300]}") from None
+    rsvg = shutil.which("rsvg-convert")
+    if not rsvg:
+        raise CodeError("an SVG image needs cairosvg or rsvg-convert for its PNG (nix shell nixpkgs#librsvg)")
+    r = subprocess.run([rsvg, "-w", str(width_px), "-h", str(height_px)], input=svg, capture_output=True)
+    if r.returncode or not r.stdout:
+        raise CodeError(f"rsvg-convert failed ({r.returncode}): "
+                        f"{r.stderr.decode('utf-8', 'replace').strip()[:300]}")
+    return r.stdout
