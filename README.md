@@ -60,7 +60,7 @@ syntax colors from the package's `code.syntax`; `image: true` renders it with Ch
 
 A slide whose kit composition holds a chart replaces the chart's data with `chart:`, in the
 XML and in the embedded workbook; the chart keeps its type, colors and number format, and a
-series added takes the look of the last one. `categories` is a list of strings, `series` a
+series added takes the look of the kit's last series. `categories` is a list of strings, `series` a
 list of `name` and `values`, one number per category. A slide with more than one chart
 names its shape in `chart.name`; a slide with no chart is refused.
 

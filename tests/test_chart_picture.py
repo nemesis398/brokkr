@@ -71,10 +71,11 @@ def extra_dir(tmp_path_factory):
     shares = CategoryChartData(number_format="0.0")
     shares.categories = ["One", "Two", "Three"]
     shares.add_series("Series", (3, 5, 4))
+    shares.add_series("Other", (2, 1, 3))
     left.chart.replace_data(shares)
-    fill = left.chart.plots[0].series[0].format.fill
-    fill.solid()
-    fill.fore_color.theme_color = MSO_THEME_COLOR.ACCENT_1
+    for ser, color in zip(left.chart.plots[0].series, (MSO_THEME_COLOR.ACCENT_1, MSO_THEME_COLOR.ACCENT_2)):
+        ser.format.fill.solid()
+        ser.format.fill.fore_color.theme_color = color
     pie = CategoryChartData()
     pie.categories = ["Ours", "Theirs"]
     pie.add_series("Share", (0.4, 0.6))
@@ -139,13 +140,17 @@ def test_a_slide_without_chart_keeps_the_kits_data(tmp_path):
 
 
 def test_the_named_chart_is_replaced_and_keeps_its_type_colors_and_number_format(tmp_path, extra):
-    out = build_deck(tmp_path, [chart_slide({**DATA, "name": "Left chart"}, TWO_CHARTS)])
+    three = {**DATA, "series": DATA["series"] + [{"name": "Retries", "values": [1, 0, 2, 1]}], "name": "Left chart"}
+    out = build_deck(tmp_path, [chart_slide(three, TWO_CHARTS)])
     got = charts(out)
     left, right = got["Left chart"], got["Right chart"]
     assert left.chart_type == XL_CHART_TYPE.COLUMN_CLUSTERED
-    assert [list(s.values) for s in left.plots[0].series] == [[12, 18, 15, 21], [3, 2, 4, 1.5]]
-    for ser in left._chartSpace.iter(f"{C}ser"):  # the added series takes the first one's look
-        assert ser.find(f"{C}spPr") is not None and "accent1" in ser.find(f"{C}spPr").xml
+    assert [list(s.values) for s in left.plots[0].series] == [[12, 18, 15, 21], [3, 2, 4, 1.5], [1, 0, 2, 1]]
+    looks = [ser.find(f"{C}spPr").xml for ser in left._chartSpace.iter(f"{C}ser")]
+    # the kit's two series keep their colors, the added third takes the look of the kit's last one
+    assert ["accent1" in x for x in looks] == [True, False, False]
+    assert ["accent2" in x for x in looks] == [False, True, True]
+    for ser in left._chartSpace.iter(f"{C}ser"):  # every series in the number format of the kit's first
         assert ser.find(f"{C}val/{C}numRef/{C}numCache/{C}formatCode").text == "0.0"
     assert right.chart_type == XL_CHART_TYPE.PIE
     assert [list(s.values) for s in right.plots[0].series] == [[0.4, 0.6]]

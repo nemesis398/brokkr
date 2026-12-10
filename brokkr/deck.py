@@ -714,8 +714,8 @@ def _shapes_in(shapes):
 def _fill_chart(slide, chart, where):
     """Replace the data of the slide's chart (the one chart.name names, when there are more).
     python-pptx's replace_data rewrites the series in the XML cache and the embedded workbook;
-    the chart's type, colors and formats stay, a series added takes the look of the last one,
-    and the values keep the number format the kit's first series has."""
+    the chart's type, colors and formats stay, a series added takes the look of the kit's last
+    series, and the values keep the number format the kit's first series has."""
     from pptx.chart.data import CategoryChartData
     frames = [sh for sh in _shapes_in(slide.shapes) if getattr(sh, "has_chart", False)]
     names = ", ".join(repr(sh.name) for sh in frames)
