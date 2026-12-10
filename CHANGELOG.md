@@ -4,8 +4,10 @@
 
 - `deck.yaml`: a slide gains `chart:` (`categories`, `series` of `name` and `values`, and
   `name` for a slide with more than one chart), which replaces the data of the chart its kit
-  composition brought, in the XML cache and the embedded workbook; type, colors and number
-  format stay. A copied chart is now python-pptx's chart part, not a plain part.
+  composition brought, in the XML cache and the embedded workbook; type and colors stay, the
+  values take the number format of the kit's first series, and a series added takes the look
+  of the kit's last one. A chart linked to an outside workbook is refused. A copied chart is
+  now python-pptx's chart part, not a plain part.
 - `deck.yaml`: a slide gains `picture:`, a PNG, JPEG or SVG path relative to `deck.yaml`
   (or `path` and `slot` for a layout with more than one picture placeholder), which fills the
   layout's picture placeholder, cropped to fill without distortion.

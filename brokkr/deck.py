@@ -303,7 +303,8 @@ def _chart(chart, where):
         raise DeckError(f"{where}: unknown key {sorted(extra)}; the kit's chart keeps its type, colors and formats")
     cats = chart.get("categories")
     if not isinstance(cats, list) or not cats or not all(isinstance(c, str) and c.strip() for c in cats):
-        raise DeckError(f"{where}: categories is a list of non-empty strings")
+        raise DeckError(f"{where}: categories is a list of non-empty strings; quote a number, "
+                        f'as in ["2024", "2025"]')
     for c in cats:
         _plain(c, where, "a category")
     series = chart.get("series")
