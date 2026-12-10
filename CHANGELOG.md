@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2 - 2026-12-10
 
 - `deck artifact` and `design-system` expand a `~` in the library index's `renders_dir`, in a render
   entry and in a pictogram index's `file`, as `paths:` always did; before, a package whose
