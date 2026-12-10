@@ -52,6 +52,7 @@ SHEET_STYLES = ("title", "subtitle", "info", "head", "total", "total_label")
 SHEET_COLUMNS = ("text", "int", "number", "euro", "percent", "date")  # the column types of sheet.yaml
 LANGUAGE_KEYS = ("pronouns", "pronouns_any_case", "abbreviations", "ordinals")
 VARIABLE = re.compile(r"^\$(?:\{(\w+)\}|(\w+))(?=/|$)")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")  # a color as the tokens give it; anything else could leave a style or an XML attribute
 
 
 class PackageError(ValueError):
@@ -116,6 +117,21 @@ class Package:
         value = self.get(f"paths.{key}")
         values = value if isinstance(value, list) else [value]
         return [self._resolve(f"paths.{key}", v) for v in values]
+
+    def fonts(self):
+        """The font folders at paths.fonts (one or a list), absolute; none when the key is absent.
+
+        The builder calls mount each one; a folder that is not there is refused by name here,
+        at the call, so build and check still run on a machine without the fonts.
+        """
+        if self.get("paths.fonts", None) is None:
+            return []
+        found = []
+        for p in self.paths("fonts"):
+            if not p.is_dir():
+                raise PackageError(f"{MANIFEST}: paths.fonts: no font folder at {p}")
+            found.append(p.resolve())
+        return found
 
     def file(self, key):
         """The path at paths.<key>, refused by name when the file is not there."""
@@ -182,10 +198,17 @@ class Package:
         token = roles.get(name, name)
         colors = (self.tokens.get("brand") or {}).get("colors") or {}
         entry = colors.get(token)
-        if not isinstance(entry, dict) or not str(entry.get("hex", "")).startswith("#"):
+        if not isinstance(entry, dict) or "hex" not in entry:
             raise PackageError(f"{MANIFEST}: color {name!r} names the token color {token!r}, which the "
                                f"package's tokens (brand.colors) do not hold")
-        return entry["hex"][1:].upper()
+        return hex_color(entry["hex"], f"brand.colors.{token}.hex")[1:]
+
+
+def hex_color(value, where):
+    """'#RRGGBB' (upper case) from the tokens' `where`, refused by key when it is anything else."""
+    if not isinstance(value, str) or not HEX.fullmatch(value):
+        raise PackageError(f"{MANIFEST}: paths.tokens: {where} is a color like #RRGGBB, not {value!r}")
+    return value.upper()
 
 
 def _check(pkg):
@@ -205,12 +228,25 @@ def _check(pkg):
     if env is not None and not (isinstance(env, dict) and all(
             isinstance(k, str) and _is_name(v) for k, v in env.items())):
         raise PackageError(f"{MANIFEST}: env maps a variable name to its default path, not {env!r}")
+    fonts = pkg.get("paths.fonts", None)
+    if fonts is not None and not (_is_name(fonts) or isinstance(fonts, list) and all(_is_name(f) for f in fonts)):
+        raise PackageError(f"{MANIFEST}: paths.fonts is a font folder or a list of them, not {fonts!r}")
+    art = pkg.get("artifact", None)
+    if art is not None and not (isinstance(art, dict) and not set(art) - {"embed_fonts"}
+                                and isinstance(art.get("embed_fonts", False), bool)):
+        raise PackageError(f"{MANIFEST}: artifact is a mapping whose one key, embed_fonts, is true or false "
+                           f"(true only when the fonts' licence lets them be passed on), not {art!r}")
     if not _is_name(pkg.get("code.font")):
         raise PackageError(f"{MANIFEST}: code.font is a font name, not {pkg.get('code.font')!r}")
     for key in NUMBERS:
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             raise PackageError(f"{MANIFEST}: {key} is a positive number, not {value!r}")
+    char_em = pkg.get("sizes.char_em", None)
+    if char_em is not None and (isinstance(char_em, bool) or not isinstance(char_em, (int, float))
+                                or not 0 < char_em <= 1):
+        raise PackageError(f"{MANIFEST}: sizes.char_em is a number above 0 and at most 1 (the em width of "
+                           f"every character, 0.6 for fixed-width type), not {char_em!r}")
     for key in COUNTS:
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or value < 0 or (key in POSITIVE and not value):

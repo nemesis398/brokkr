@@ -24,6 +24,7 @@ outside a placeholder or a layout that is not the master's.
   python3 -m brokkr deck render [--package DIR] OUT.pptx PNG_DIR   (needs podman and pdftoppm)
 """
 import io
+import math
 import re
 import shutil
 import subprocess
@@ -42,7 +43,15 @@ from . import morph_test
 from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
-SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
+SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition", "chart",
+              "picture"}
+CHART_KEYS = {"categories", "series", "name"}  # a slide's chart: its data, and which chart when it has more
+SERIES_KEYS = {"name", "values"}
+PICTURE_KEYS = {"path", "slot"}  # a slide's picture: its file, and which picture placeholder when it has more
+PICTURE_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
+PICTURE_DPI = 200  # an SVG picture is rendered for its placeholder at this density
+SVG_LONG_SIDE = 8192  # px: an SVG picture's long side at most, cropped around its centre past it
+SVG_PROBE = 256  # px: the side an SVG is first rendered at to learn its aspect ratio
 ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click", "lang", "image"}
 EMPHASES = {"number"}
 # A short number: digits with separators, an optional sign or comparison before and a
@@ -283,6 +292,159 @@ def _code_kind(el, code, where):
     return lang, image
 
 
+def _chart(chart, where):
+    """A slide's `chart`: categories (strings), series ({name, values}, one number per category)
+    and, for a slide with more than one chart, the name of the chart's shape."""
+    where = f"{where}: chart"
+    if not isinstance(chart, dict):
+        raise DeckError(f"{where} is a mapping of categories, series and (on a slide with more charts) name")
+    extra = set(chart) - CHART_KEYS
+    if extra:
+        raise DeckError(f"{where}: unknown key {sorted(extra)}; the kit's chart keeps its type, colors and formats")
+    cats = chart.get("categories")
+    if not isinstance(cats, list) or not cats or not all(isinstance(c, str) and c.strip() for c in cats):
+        raise DeckError(f"{where}: categories is a list of non-empty strings; quote a number, "
+                        f'as in ["2024", "2025"]')
+    for c in cats:
+        _plain(c, where, "a category")
+    series = chart.get("series")
+    if not isinstance(series, list) or not series:
+        raise DeckError(f"{where}: series is a list of mappings with a name and values")
+    out = []
+    for k, ser in enumerate(series, 1):
+        at = f"{where}, series {k}"
+        if not isinstance(ser, dict):
+            raise DeckError(f"{at}: a series is a mapping with a name and values")
+        extra = set(ser) - SERIES_KEYS
+        if extra:
+            raise DeckError(f"{at}: unknown key {sorted(extra)}; the kit's chart keeps its colors and formats")
+        if not isinstance(ser.get("name"), str) or not ser["name"].strip():
+            raise DeckError(f"{at}: a series needs a name")
+        _plain(ser["name"], at, "name")
+        values = ser.get("values")
+        if not isinstance(values, list) or not all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values):
+            raise DeckError(f"{at}: values is a list of numbers")
+        if len(values) != len(cats):
+            raise DeckError(f"{at}: {len(values)} values for {len(cats)} categories; give one value per category")
+        out.append({"name": ser["name"], "values": values})
+    name = chart.get("name")
+    if name is not None and (not isinstance(name, str) or not name.strip()):
+        raise DeckError(f"{where}: name is the name of the chart's shape, a string")
+    return {"categories": cats, "series": out, "name": name}
+
+
+def _picture(picture, where):
+    """A slide's `picture`: a path relative to deck.yaml, or a mapping of path and slot, the
+    picture placeholder counted from 1 in reading order."""
+    if isinstance(picture, str):
+        picture = {"path": picture}
+    if not isinstance(picture, dict):
+        raise DeckError(f"{where}: picture is a path, or a mapping of path and slot")
+    extra = set(picture) - PICTURE_KEYS
+    if extra:
+        raise DeckError(f"{where}: picture: unknown key {sorted(extra)}; the placeholder sets size and crop")
+    path, slot = picture.get("path"), picture.get("slot")
+    if not isinstance(path, str) or not path.strip():
+        raise DeckError(f"{where}: picture needs a path, relative to deck.yaml")
+    if slot is not None and (not isinstance(slot, int) or isinstance(slot, bool) or slot < 1):
+        raise DeckError(f"{where}: picture slot is 1 or more")
+    return {"path": path, "slot": slot}
+
+
+def _one_line(e):
+    return " ".join(str(e).split()) or type(e).__name__
+
+
+def _picture_file(base, picture, where):
+    """The slide's picture file, found from `base` (deck.yaml's folder) and checked: a PNG or JPEG
+    Pillow opens, or an SVG cairosvg renders."""
+    path = base / picture["path"]
+    what = f"{where}: picture {picture['path']!r}"
+    if not path.is_file():
+        raise DeckError(f"{what} not found at {path}")
+    suffix = path.suffix.lower()
+    if suffix not in PICTURE_SUFFIXES:
+        raise DeckError(f"{what} is no PNG, JPEG or SVG file")
+    if suffix == ".svg":
+        try:
+            _svg_cover(path, 16, 16)
+        except Exception as e:  # cairosvg raises what its XML parser or its drawing raises
+            raise DeckError(f"{what} is not an SVG cairosvg can render: {_one_line(e)}") from None
+        return path
+    from PIL import Image
+    try:
+        with Image.open(path) as im:
+            fmt = im.format
+            im.verify()
+    except Exception as e:  # Pillow raises more than UnidentifiedImageError for a broken file
+        raise DeckError(f"{what}: Pillow cannot open it ({_one_line(e)})") from None
+    if fmt not in ("PNG", "JPEG"):
+        raise DeckError(f"{what} is a {fmt} file; a picture is a PNG, JPEG or SVG file")
+    return path
+
+
+def _svg_cover(path, width, height):
+    """The SVG as PNG bytes at least `width` x `height` pixels with its own aspect ratio, so the
+    placeholder can crop it to fill. An SVG so long or so tall that covering would make its long
+    side more than SVG_LONG_SIDE pixels (cairo refuses a surface past 32767) is rendered with that
+    long side and cropped around its centre to the placeholder's aspect ratio."""
+    import cairosvg
+    from PIL import Image
+
+    def render(**size):
+        return cairosvg.svg2png(url=str(path), **size)
+
+    try:  # a probe for the aspect ratio; across the short side, an extreme SVG would round to 0 px
+        probe = render(output_width=SVG_PROBE)
+    except Exception:
+        probe = render(output_height=SVG_PROBE)
+    with Image.open(io.BytesIO(probe)) as im:
+        aspect = im.width / im.height
+    wide = aspect >= width / height
+    long_side = height * aspect if wide else width / aspect
+    if long_side <= SVG_LONG_SIDE:
+        return render(output_height=height) if wide else render(output_width=width)
+    png = render(output_width=SVG_LONG_SIDE) if wide else render(output_height=SVG_LONG_SIDE)
+    with Image.open(io.BytesIO(png)) as im:
+        if wide:
+            keep = max(1, min(im.width, round(im.height * width / height)))
+            box = ((im.width - keep) // 2, 0, (im.width - keep) // 2 + keep, im.height)
+        else:
+            keep = max(1, min(im.height, round(im.width * height / width)))
+            box = (0, (im.height - keep) // 2, im.width, (im.height - keep) // 2 + keep)
+        out = io.BytesIO()
+        im.crop(box).save(out, "PNG")
+    return out.getvalue()
+
+
+def _fill_picture(slide, picture, where):
+    """Put the picture into the slide's picture placeholder (the slot-th in reading order when
+    the layout has more), cropped by python-pptx to fill it without distortion. Returns the
+    placeholder's idx."""
+    phs = sorted((ph for ph in slide.placeholders if _ph_kind(ph) == "PICTURE"), key=lambda p: (p.top, p.left))
+    name = slide.slide_layout.name
+    if not phs:
+        raise DeckError(f"{where}: picture, but layout {name!r} has no picture placeholder")
+    slot = picture["slot"]
+    if slot is None and len(phs) > 1:
+        raise DeckError(f"{where}: layout {name!r} has {len(phs)} picture placeholders; give the picture "
+                        f"a slot, 1 to {len(phs)} in reading order")
+    if slot is not None and slot > len(phs):
+        raise DeckError(f"{where}: picture slot {slot}, but layout {name!r} has {len(phs)} picture "
+                        f"placeholder{'s' if len(phs) > 1 else ''}")
+    ph = phs[(slot or 1) - 1]
+    path = picture["file"]
+    if path.suffix.lower() == ".svg":
+        px = lambda emu: max(1, round(emu / 914400 * PICTURE_DPI))  # noqa: E731
+        source = io.BytesIO(_svg_cover(path, px(ph.width), px(ph.height)))
+    else:
+        source = str(path)
+    idx = ph.placeholder_format.idx
+    ph.insert_picture(source)
+    return idx
+
+
 def validate(data):
     """Check a parsed deck.yaml and return it normalized; raise DeckError otherwise."""
     if not isinstance(data, dict):
@@ -354,6 +516,8 @@ def validate(data):
             "elements": [_element(e, f"{where}, element {i}") for i, e in enumerate(elements, 1)],
             "notes": s.get("notes"), "source": s.get("source"), "library": s.get("library"),
             "transition": s.get("transition"),
+            "chart": None if s.get("chart") is None else _chart(s["chart"], where),
+            "picture": None if s.get("picture") is None else _picture(s["picture"], where),
         })
     return {"title": data["title"], "mode": data["mode"], "language": data["language"],
             "footer": data.get("footer") or package().get("styles.footer").format(title=data["title"]),
@@ -504,6 +668,10 @@ def _fill(prs, s, layout, number, deck):
                 steps[i].append((pic, None))
     if items:
         _progress_strip(slide, layout, items, items.index(s["claim"]), lang, where)
+    if s["chart"]:
+        _fill_chart(slide, s["chart"], where)
+    if s["picture"]:
+        used.add(_fill_picture(slide, s["picture"], where))
 
     if s["source"]:
         source = _source_idx()
@@ -530,6 +698,55 @@ def _fill(prs, s, layout, number, deck):
                 clicks.append(steps[i])
         _slide_put(slide._element, _timing(clicks))
     return slide
+
+
+CH = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+
+
+def _shapes_in(shapes):
+    """The shapes, those in groups too."""
+    for sh in shapes:
+        if sh.shape_type == 6:  # MSO_SHAPE_TYPE.GROUP
+            yield from _shapes_in(sh.shapes)
+        else:
+            yield sh
+
+
+def _fill_chart(slide, chart, where):
+    """Replace the data of the slide's chart (the one chart.name names, when there are more).
+    python-pptx's replace_data rewrites the series in the XML cache and the embedded workbook;
+    the chart's type, colors and formats stay, a series added takes the look of the kit's last
+    series, and the values keep the number format the kit's first series has."""
+    from pptx.chart.data import CategoryChartData
+    frames = [sh for sh in _shapes_in(slide.shapes) if getattr(sh, "has_chart", False)]
+    names = ", ".join(repr(sh.name) for sh in frames)
+    if not frames:
+        raise DeckError(f"{where}: chart, but the slide holds no chart; a chart comes with a kit composition "
+                        f"(library:) that has one")
+    if chart["name"] is not None:
+        named = [sh for sh in frames if sh.name == chart["name"]]
+        if len(named) != 1:
+            raise DeckError(f"{where}: chart.name {chart['name']!r} names {len(named) or 'no'} chart"
+                            f"{'s' if len(named) > 1 else ''} of the slide; its charts are {names}")
+        frames = named
+    elif len(frames) > 1:
+        raise DeckError(f"{where}: the slide holds {len(frames)} charts ({names}); give chart.name to say which")
+    target = frames[0].chart
+    space = target._chartSpace
+    if next(space.iter(f"{CH}scatterChart", f"{CH}bubbleChart"), None) is not None:
+        raise DeckError(f"{where}: chart {frames[0].name!r} is an XY or bubble chart; deck.yaml fills a chart "
+                        f"with categories (column, bar, line, pie, area)")
+    rId = space.xlsx_part_rId
+    if rId is not None and target.part.rels[rId].is_external:
+        raise DeckError(f"{where}: chart {frames[0].name!r} takes its data from an outside workbook "
+                        f"({_one_line(target.part.rels[rId].target_ref)}); deck.yaml fills a chart whose "
+                        f"workbook is embedded, so embed it in the kit")
+    fmt = space.find(f".//{CH}ser/{CH}val/{CH}numRef/{CH}numCache/{CH}formatCode")
+    data = CategoryChartData(number_format=fmt.text if fmt is not None and fmt.text else "General")
+    data.categories = chart["categories"]
+    for ser in chart["series"]:
+        data.add_series(ser["name"], ser["values"])
+    target.replace_data(data)
 
 
 def _fill_slots(slide, phs, by_slot, where, lang, chapter, steps, used):
@@ -1489,9 +1706,11 @@ def _relink(el, kit_part, slide_part, shared):
 def _carry(rel, owner, shared):
     """The rId in `owner` for a copy of a kit relationship's target. A copy is keyed by the kit's
     part itself, not its name (two kits both have an image9.png). Media is copied once per deck;
-    any other part (a chart) once per slide, with every relationship of its own (its workbook)."""
+    any other part (a chart) once per slide, with every relationship of its own (its workbook),
+    as the part class python-pptx gives it on reading, so a chart's data can be replaced."""
     from lxml import etree
-    from pptx.opc.package import Part
+    from pptx.opc.package import Part, PartFactory, XmlPart
+    from pptx.oxml import parse_xml
     if rel.is_external:
         return owner.relate_to(rel.target_ref, rel.reltype, is_external=True)
     src = rel.target_part
@@ -1499,7 +1718,8 @@ def _carry(rel, owner, shared):
     if share and src in shared:
         return owner.relate_to(shared[src], rel.reltype)
     tmpl = re.sub(r"\d*(?=\.\w+$)", "%d", str(src.partname), count=1)
-    part = Part(owner.package.next_partname(tmpl), src.content_type, owner.package, src.blob)
+    part = (Part if share else PartFactory)(owner.package.next_partname(tmpl), src.content_type, owner.package,
+                                            src.blob)
     if share:
         shared[src] = part
     rid = owner.relate_to(part, rel.reltype)  # reachable before its own parts take their names
@@ -1513,7 +1733,11 @@ def _carry(rel, owner, shared):
                         node.set(key, ids[value])
                     else:
                         del node.attrib[key]
-        part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        if isinstance(part, XmlPart):
+            part._element = parse_xml(blob)
+        else:
+            part._blob = blob
     return rid
 
 
@@ -1795,6 +2019,9 @@ def build_pptx(deck: Path, out: Path) -> None:
     from pptx import Presentation
     deck, out = Path(deck), Path(out)
     data = validate(read_source(deck))
+    for n, s in enumerate(data["slides"], 1):
+        if s["picture"]:
+            s["picture"]["file"] = _picture_file(deck.parent, s["picture"], f"slide {n}")
     master = package().path("master")
     if not master.exists():
         raise FileNotFoundError(f"the package's master not found at {master} (paths.master)")
@@ -1903,7 +2130,11 @@ def placeholder_size(ph, level):
     return _nearest_size(ph, level, False)
 
 
-def _em(c):
+def _em(c, fixed=None):
+    """The width of a character in em: the package's sizes.char_em when it gives one (fixed-width
+    type), else the table of character classes."""
+    if fixed is not None:
+        return fixed
     if c in " .,:;!|'iIl()[]":
         return 0.28
     if c in "mwMW":
@@ -1914,16 +2145,20 @@ def _em(c):
 
 
 def _lines(text, size_pt, width_pt):
-    """Greedy word wrap with a conservative per-character width; a line break starts a line."""
+    """Greedy word wrap with a conservative per-character width; a line break starts a line.
+
+    With sizes.char_em every character and the gap between words are that many em wide."""
     parts = re.split(r"[\v\n\u2028]", text)
     if len(parts) > 1:
         return sum(_lines(part, size_pt, width_pt) for part in parts)
     if not text:
         return 1
+    fixed = package().get("sizes.char_em", None)
+    gap_em = 0.28 if fixed is None else fixed
     lines, used = 1, 0.0
     for word in text.split(" "):
-        w = sum(_em(c) for c in word) * size_pt
-        gap = 0.28 * size_pt if used else 0.0
+        w = sum(_em(c, fixed) for c in word) * size_pt
+        gap = gap_em * size_pt if used else 0.0
         if used and used + gap + w > width_pt:
             lines, used, gap = lines + 1, 0.0, 0.0
         used += gap + w
@@ -2157,23 +2392,40 @@ def _pdf_to_png(pdftoppm, pdf, prefix, dpi, error):
         raise error(f"pdftoppm failed (exit {r.returncode}): {_last_line(r.stderr)}")
 
 
+def _x2t_failure(returncode: int, output: str, fmt: str) -> str:
+    """One line naming the step of the x2t run that failed, from the step markers in its output."""
+    marker = morph_test.X2T_STEP
+    lines = (output or "").splitlines()
+    steps = [i for i, l in enumerate(lines) if l.startswith(marker)]
+    detail = _last_line("\n".join(lines[steps[-1] + 1:] if steps else lines))
+    head = "Document Builder wrote no PDF: "
+    if not steps:
+        return head + f"podman could not run its container (exit {returncode}): {detail}"
+    step = lines[steps[-1]][len(marker):].strip()
+    if step == "fonts":
+        return head + f"the font cache step (docbuilder) failed (exit {returncode}): {detail}"
+    if returncode:
+        return head + f"x2t failed to convert the {fmt} (exit {returncode}): {detail}"
+    return head + f"x2t ended without one (exit 0): {detail}"
+
+
 def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
-    """Document Builder's PDF of `src` (a pptx, docx or xlsx), written to `out_pdf`; no network in the container."""
+    """The PDF of `src` (a pptx, docx or xlsx), written to `out_pdf` by the Document Builder release's x2t
+    (docbuilder's own PDF carries an "Unregistered Version" stamp); no network in the container, the
+    package's font folders (paths.fonts) mounted so the PDF can embed them. A failure is one line that
+    names its step."""
+    fonts = package().fonts()
     podman = shutil.which("podman")
     if not podman:
         raise error("podman is not on PATH; the render runs Document Builder in a container")
     with tempfile.TemporaryDirectory(prefix="brokkr-pdf-") as t:
         work = Path(t)
         shutil.copy(src, work / f"in.{fmt}")
-        (work / "run.docbuilder").write_text(
-            f'builder.OpenFile("/work/in.{fmt}", "{fmt}");\n'
-            'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
-        r = subprocess.run([podman, "run", "--rm", "--network=none",
-                            "-v", f"{morph_test.BUILDER_DIR / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z", morph_test.IMAGE,
-                            "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"],
-                           capture_output=True, text=True)
-        if not (work / "out.pdf").exists():
-            raise error(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
+        (work / "fonts.docbuilder").write_text("")
+        (work / "params.xml").write_text(morph_test.X2T_PARAMS.format(fmt=fmt), encoding="utf-8")
+        r = subprocess.run(morph_test.x2t_command(podman, work, fonts), capture_output=True, text=True)
+        if r.returncode or not (work / "out.pdf").exists():
+            raise error(_x2t_failure(r.returncode, r.stderr, fmt))
         out_pdf = Path(out_pdf)
         out_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(work / "out.pdf", out_pdf)
@@ -2215,6 +2467,10 @@ def _font_key(name):
     return re.sub(r"[^a-z0-9]", "", name.split("+", 1)[-1].lower())
 
 
+# A pdffonts row: the name (it may hold spaces, "JetBrains Mono") up to the font type poppler writes.
+_PDFFONTS_NAME = re.compile(r"(.*?)\s+(?:unknown|(?:CID )?(?:Type [013]C?|TrueType)(?: \(OT\))?)\s")
+
+
 def pdf_fonts(pdf: Path, error=DeckError) -> set:
     """The keys of the fonts embedded in the PDF, read with pdffonts."""
     pdffonts = shutil.which("pdffonts")
@@ -2226,8 +2482,9 @@ def pdf_fonts(pdf: Path, error=DeckError) -> set:
     embedded = set()
     for line in r.stdout.splitlines()[2:]:
         cols = line.split()
-        if len(cols) >= 6 and cols[-5] == "yes":  # name ... emb sub uni object generation
-            embedded.add(_font_key(cols[0]))
+        name = _PDFFONTS_NAME.match(line)
+        if name and len(cols) >= 6 and cols[-5] == "yes":  # name type encoding emb sub uni object generation
+            embedded.add(_font_key(name.group(1)))
     return embedded
 
 

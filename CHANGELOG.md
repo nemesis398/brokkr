@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.3.0 - 2026-12-10
+
+- `packages/personal/`: the personal design package in two flavors, `mocha/` (`personal-mocha`, dark)
+  and `latte/` (`personal-latte`, light), both written from one source by `build.py`. Each has a
+  master, a kit of 107 compositions with a render of each, doc and sheet templates, tokens,
+  `design.yaml`, JetBrains Mono (OFL) and a mail signature. Decks take `personal-mocha`, documents
+  and sheets `personal-latte`, unless the other is named. `build.py [DEST] [--fonts DIR]` writes
+  them (`JETBRAINS_MONO_DIR` when no `--fonts`), `--renders` draws the renders. A build that fails
+  leaves the committed flavors as they were: it checks the fonts and the libraries first and swaps
+  each flavor in when it is whole.
+- `sheet`: a sheet template whose first sheet gives every column a style (a dark flavor's ground)
+  passes that ground on, so the used columns and every column after them stay dark, not white.
+- The manifest gains `artifact.embed_fonts`, optional. `deck artifact` and `design-system` embed the
+  fonts of `paths.fonts` only when it is `true`; otherwise the page names the families in its font
+  stack and embeds nothing, because a font's licence may not allow passing the file on. The personal
+  packages set it, since JetBrains Mono is OFL.
+- `deck artifact` shows a slide's `picture:` as a data URL and its `chart:` as a table of its data
+  beside the render. Before, both were left out.
+- `deck artifact` and `design-system` refuse a color that is not `#RRGGBB` in the tokens, in one line
+  that names the key. Before, a color could close the page's `<style>` element and load from outside.
+- `paths.css` may hold no backslash at all (a CSS escape such as `u\72l(` or `@\69mport` could load something, so even a harmless one is refused), no `image-set(` and no `src(`.
+- One-line errors, not tracebacks: a signature template that is not UTF-8 text, a tokens style that is
+  not a number, an output path that is a folder, and `--package` as the last argument of the morph check.
+- `deck.yaml`: a slide gains `chart:` (`categories`, `series` of `name` and `values`, and
+  `name` for a slide with more than one chart), which replaces the data of the chart its kit
+  composition brought, in the XML cache and the embedded workbook; type and colors stay, the
+  values take the number format of the kit's first series, and a series added takes the look
+  of the kit's last one. A chart linked to an outside workbook is refused. A copied chart is
+  now python-pptx's chart part, not a plain part.
+- `deck.yaml`: a slide gains `picture:`, a PNG, JPEG or SVG path relative to `deck.yaml`
+  (or `path` and `slot` for a layout with more than one picture placeholder), which fills the
+  layout's picture placeholder, cropped to fill without distortion.
+- `deck artifact DECK.yaml OUT.html` writes the deck as one self-contained HTML page for a
+  claude.ai artifact, with arrow keys, a slide counter, speaker notes behind `n`, code in the
+  package's syntax colors and a kit composition as its library render beside its filled texts.
+  `design-system OUT.html` writes the package's design system the same way. Colors, roles and
+  fonts are CSS custom properties from the package's tokens; the manifest gains `paths.css`,
+  optional, for a CSS file that follows them.
+- `render` and `pdf` no longer carry the "Unregistered Version" stamp: they convert with the
+  builder release's `x2t` instead of `docbuilder`, which stamps every file it saves.
+  `docbuilder` still builds the font cache, in the same container run. A failed run is one
+  line that names its step: the container, the font cache or `x2t`. The morph check keeps
+  `docbuilder` and its stamp; it is a probe only.
+- The manifest gains `sizes.char_em`, optional: one em width for every character and for the gap
+  between words in the fit estimate, for a package whose type is fixed-width (`0.6`). Without
+  it the estimate is unchanged.
+- The manifest gains `paths.fonts`: a font folder or a list of them, mounted read-only into
+  every Document Builder call (`render`, `pdf`, the morph check) and handed over with
+  `--fonts-dir`, so the PDF embeds the package's fonts; a missing folder is refused by name.
+- `pdf`: a font whose name holds a space (`JetBrains Mono`) now counts as embedded; the check
+  read the name only up to the first space.
+
 ## 0.2.0 - 2026-12-10
 
 - `deck pdf`, `doc pdf` and `sheet pdf`: a PDF (a deck: one page per slide) with the tokens'

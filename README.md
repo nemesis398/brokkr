@@ -7,9 +7,11 @@ package's manifest `design.yaml` and builds from them.
 It holds three generators: `deck`, a pptx deck from one `deck.yaml` on the package's
 master, with the package's kit compositions, pictograms, code boxes and motion; `doc`, a
 docx from one `doc.yaml` on the package's document template; and `sheet`, an xlsx from
-one `sheet.yaml` on the package's sheet template. Three more commands read the same
+one `sheet.yaml` on the package's sheet template. Four more commands read the same
 package: `palette` writes its diagram palette, `icons` exports web, PWA, Android and iOS
-icons from one square source, and `signature` builds a mail signature from a person file.
+icons from one square source, `signature` builds a mail signature from a person file, and
+`design-system` writes its design system as one HTML page (`deck artifact` does the same for
+a deck).
 The presentation skill (`skills/presentation/`) plans a deck and lints its story before
 the build.
 
@@ -23,6 +25,8 @@ python3 -m brokkr deck render --package DIR out.pptx out_dir/
 python3 -m brokkr doc build   --package DIR doc.yaml out.docx      # and check, render
 python3 -m brokkr sheet build --package DIR sheet.yaml out.xlsx    # and check, render
 python3 -m brokkr deck pdf    --package DIR out.pptx out.pdf       # and doc, sheet: a PDF
+python3 -m brokkr deck artifact --package DIR deck.yaml out.html   # the deck as one HTML page
+python3 -m brokkr design-system --package DIR out.html             # the package's design system
 python3 -m brokkr palette     --package DIR [--out FILE]
 python3 -m brokkr icons       --package DIR [--set web,pwa,android,ios] art.svg out_dir/
 python3 -m brokkr signature   --package DIR person.yaml out_dir/
@@ -31,6 +35,23 @@ python3 skills/presentation/lint.py lint --package DIR deck.yaml
 
 Without `--package`, brokkr takes `BROKKR_PACKAGE`, then the nearest directory above
 its own copy that holds a `design.yaml` (for a package that vendors brokkr).
+
+`deck artifact` writes the deck as one self-contained HTML page for drafting in a claude.ai
+artifact: one 16:9 section per slide with the claim as its title, the elements as text with
+their levels, a display number, code in the package's syntax colors, the source line and the
+footer, arrow keys and a slide counter, and the speaker notes behind the `n` key. A kit
+composition is drawn in the pptx, so the page shows its library render (the index's
+`renders_dir` and the entry's `render`) with the filled texts listed beside it. The page loads
+nothing: pictures are data URLs, and so are the fonts of `paths.fonts`, but only when the
+manifest has `artifact: {embed_fonts: true}`. Without it the page names the families in its font
+stack and embeds nothing, because a font's licence may not allow passing the file on. A slide's
+`picture:` is shown as a data URL and its `chart:` as a table of its data beside the render. Colors, roles and fonts of the
+package are CSS custom properties on `:root`; `paths.css`, a CSS file of the package, follows them
+and wins. The first line says the page is generated; change `deck.yaml` and write it again.
+`design-system` writes the package's design system the same way, as one page: the colors with name,
+hex and role, the type scale set in the package's fonts, the layouts with their placeholders and
+renders, the kit compositions by tag with their renders, and the diagram palette and the
+signature when the package has them.
 
 `pdf` turns a pptx, docx or xlsx into a PDF (a deck: one page per slide) and refuses one
 that has no page or lacks the tokens' fonts; it needs `pdfinfo` and `pdffonts` (poppler).
@@ -58,10 +79,45 @@ syntax colors from the package's `code.syntax`; `image: true` renders it with Ch
 `freeze` as a picture, the SVG embedded with a PNG fallback like a pictogram
 (`lang: ansi` hands terminal output with its own colors over as it is).
 
-`render` and the morph check run the ONLYOFFICE document builder in a container with
-no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
+A slide whose kit composition holds a chart replaces the chart's data with `chart:`, in the
+XML and in the embedded workbook; the chart keeps its type and colors, the values take the
+number format of the kit's first series, and a series added takes the look of the kit's last
+series. `categories` is a list of strings (quote a year: `["2024", "2025"]`), `series` a list
+of `name` and `values`, one number per category. A slide with more than one chart
+names its shape in `chart.name`; a slide with no chart is refused.
+
+```yaml
+- type: title-only
+  claim: Builds grew in spring.
+  library: basics#12
+  elements: [Builds per week]
+  chart:
+    categories: [Jan, Feb, Mar, Apr]
+    series:
+      - {name: Builds, values: [12, 18, 15, 21]}
+      - {name: Failures, values: [3, 2, 4, 1.5]}
+```
+
+A slide whose layout has a picture placeholder fills it with `picture:`, a PNG, JPEG or
+SVG file relative to `deck.yaml` (an SVG is rendered with cairosvg for the placeholder at
+200 dpi). The picture is cropped to fill the placeholder, never distorted. A layout with
+more than one picture placeholder takes `{path: ..., slot: N}`, N counted in reading order.
+A missing file, one Pillow cannot open, or a layout with no picture placeholder is refused.
+
+```yaml
+- type: picture
+  layout: Picture
+  claim: The new hall from above.
+  picture: pictures/hall.jpg        # or {path: pictures/hall.jpg, slot: 2}
+```
+
+`render`, `pdf` and the morph check run the ONLYOFFICE document builder in a container
+with no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 `~/Work/onlyoffice-documentbuilder-10.0.0`), `BROKKR_IMAGE` the image it runs in
-(default `docker.io/library/debian:stable-slim`).
+(default `docker.io/library/debian:stable-slim`). `render` and `pdf` convert with the
+release's `x2t`, after `docbuilder` has built a font cache in the same run, because every
+file `docbuilder` saves carries an "Unregistered Version" stamp; the morph check saves a
+pptx, which only `docbuilder` can, so its output carries the stamp. It is a probe only.
 
 ## The manifest
 
@@ -78,11 +134,15 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `paths.library_index`, `paths.pictograms_index` | the kit library index and the pictogram index |
 | `paths.kits_dir` | a directory, or a list of them, holding the kit decks (`KIT.pptx`) |
 | `paths.doc_template`, `paths.sheet_template` | optional: the docx and the xlsx or xltx template `doc` and `sheet` build on |
+| `paths.css` | optional: a CSS file the `deck artifact` and `design-system` pages take after their generated variables; it may not load anything: no `@import`, no `url()` but a data URL, no `image-set()` or `src()`, no backslash at all (so no CSS escapes, even harmless ones), and no markup |
+| `paths.fonts` | optional: a font folder, or a list of them, that every builder call (`render`, `pdf`, the morph check) mounts read-only, so the PDF embeds the package's fonts instead of a fallback; a missing folder is refused by name when the builder runs |
+| `artifact.embed_fonts` | optional, `true` or `false` (default): whether `deck artifact` and `design-system` embed the fonts of `paths.fonts` in the page. Set it only for fonts whose licence lets you pass them on |
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |
 | `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
 | `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name scheme colors of the master (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) |
 | `sizes.*` | `strip_pt`, `strip_muted_pct`, `display_number_pt`, `bullet_scale`, `cap_height`, `top_margin` |
+| `sizes.char_em` | optional, a number above 0 and at most 1: the em width the fit estimate gives every character and the gap between words, for a package whose type is fixed-width (`0.6` for a monospace font). Without it the estimate uses proportional widths (0.28 to 0.85 em by character class), so a long title in a monospace font can pass `deck check` and still overflow |
 | `code.*` | the code box: `font`, `em` (its advance per pt), and the roles of its `ground`, `text` and `key` |
 | `code.syntax` | optional, needed by a code element with `lang`: a Pygments style name, or a map from Pygments token types (`Keyword`, `Literal.String`) to the package's color names; a token without an entry takes its nearest parent's, else `code.text` |
 | `styles.footer` | the footer, with `{title}` |
@@ -108,6 +168,36 @@ The person file is a YAML mapping of field to value, for example `name: Ada Exam
 `build.py` writes its master, tokens, kits and library index, and `office.py` its doc and
 sheet templates from python-docx's and openpyxl's defaults.
 
+## The personal packages
+
+`packages/personal/` holds a second design package, two flavors of one design: `mocha/`
+(name `personal-mocha`, dark) and `latte/` (name `personal-latte`, light). Each is a whole
+package: master, a kit of 107 compositions with a render of each, doc and sheet templates,
+tokens, `design.yaml`, the fonts (JetBrains Mono, OFL), an art mark in the flavor's text
+color and a mail signature. A manifest holds one set of roles, so the two flavors are two
+packages built from one source, `tokens.json` beside `build.py`, which `sync.py` writes
+from ravnix.
+
+Decks take `personal-mocha`, documents and sheets take `personal-latte`, unless you name the
+other. Pass the folder as `--package packages/personal/mocha` or `--package packages/personal/latte`.
+
+`build.py` writes both flavors, byte for byte the same on every run:
+
+```sh
+python3 packages/personal/build.py [DEST] [--fonts DIR]
+python3 packages/personal/build.py [DEST] --renders
+```
+
+`DIR` is JetBrains Mono's truetype folder; without `--fonts` the build reads
+`JETBRAINS_MONO_DIR`. With Nix, `$(nix build --no-link --print-out-paths nixpkgs#jetbrains-mono)/share/fonts/truetype`
+is that folder. The build never fetches the fonts. It checks the fonts and the libraries
+first, writes each flavor beside the old one and swaps it in when it is whole, so a build that
+fails leaves the committed package as it was. `DEST` defaults to the folder of `build.py`.
+
+`--renders` draws one PNG per composition into `library/renders/` through `brokkr deck render`,
+so it needs podman, the Document Builder and `pdftoppm`. A build keeps the renders that are
+there and does not make them; run `--renders` after a build that changed a composition.
+
 ## Tests
 
 ```sh
@@ -115,8 +205,9 @@ python3 -m pytest -q
 ```
 
 They need python-pptx, python-docx, openpyxl, PyYAML, lxml, Pillow, cairosvg and Pygments,
-Charm's `freeze` for the code images, and pdftoppm (poppler); the render tests need the
-builder. With Nix:
+Charm's `freeze` for the code images, and pdftoppm, pdftotext and pdffonts (poppler); the
+render tests need the builder. The test that proves a package font gets embedded also needs a folder with an
+OFL font in `BROKKR_TEST_FONT_DIR`, and skips without one. With Nix:
 
 ```sh
 nix shell nixpkgs#poppler-utils nixpkgs#charm-freeze -c nix shell --impure --expr \

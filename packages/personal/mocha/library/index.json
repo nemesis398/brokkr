@@ -1,0 +1,1412 @@
+{
+  "renders_dir": "renders",
+  "count": 107,
+  "slides": [
+    {
+      "kit": "personal",
+      "slide": 1,
+      "title": "Three numbered cards",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-3"
+      ],
+      "name": "cards",
+      "hidden": false,
+      "render": "personal/slide-001.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 2,
+      "title": "A path of four stations",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5",
+        "timeline"
+      ],
+      "name": "stations",
+      "hidden": false,
+      "render": "personal/slide-002.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 3,
+      "title": "Four numbered rules",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-4"
+      ],
+      "name": "rules",
+      "hidden": false,
+      "render": "personal/slide-003.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 4,
+      "title": "Three columns under bars",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "content"
+      ],
+      "name": "columns",
+      "hidden": false,
+      "render": "personal/slide-004.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 5,
+      "title": "Two columns beside a recommendation panel",
+      "layout": "Content Right Panel",
+      "kind": "kit",
+      "tags": [
+        "content"
+      ],
+      "name": "panel",
+      "hidden": false,
+      "render": "personal/slide-005.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 6,
+      "title": "A column chart with a note",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart",
+      "hidden": false,
+      "render": "personal/slide-006.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 7,
+      "title": "Title slide, plain",
+      "layout": "Title",
+      "kind": "kit",
+      "tags": [
+        "title"
+      ],
+      "name": "title-plain",
+      "hidden": false,
+      "render": "personal/slide-007.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 8,
+      "title": "Title slide, on an accent band",
+      "layout": "Title Band",
+      "kind": "kit",
+      "tags": [
+        "title"
+      ],
+      "name": "title-band",
+      "hidden": false,
+      "render": "personal/slide-008.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 9,
+      "title": "Title slide, on a full accent ground",
+      "layout": "Title Accent",
+      "kind": "kit",
+      "tags": [
+        "title"
+      ],
+      "name": "title-accent",
+      "hidden": false,
+      "render": "personal/slide-009.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 10,
+      "title": "Chapter slide, plain, with a stripe",
+      "layout": "Chapter",
+      "kind": "kit",
+      "tags": [
+        "chapter"
+      ],
+      "name": "chapter-plain",
+      "hidden": false,
+      "render": "personal/slide-010.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 11,
+      "title": "Chapter slide, on an accent band",
+      "layout": "Chapter Band",
+      "kind": "kit",
+      "tags": [
+        "chapter"
+      ],
+      "name": "chapter-band",
+      "hidden": false,
+      "render": "personal/slide-011.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 12,
+      "title": "Chapter slide, on a full accent ground",
+      "layout": "Chapter Accent",
+      "kind": "kit",
+      "tags": [
+        "chapter"
+      ],
+      "name": "chapter-accent",
+      "hidden": false,
+      "render": "personal/slide-012.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 13,
+      "title": "Quote slide, plain",
+      "layout": "Quote",
+      "kind": "kit",
+      "tags": [
+        "quote"
+      ],
+      "name": "quote-plain",
+      "hidden": false,
+      "render": "personal/slide-013.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 14,
+      "title": "Quote slide, with an accent band",
+      "layout": "Quote Band",
+      "kind": "kit",
+      "tags": [
+        "quote"
+      ],
+      "name": "quote-band",
+      "hidden": false,
+      "render": "personal/slide-014.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 15,
+      "title": "Quote slide, on a full accent ground",
+      "layout": "Quote Accent",
+      "kind": "kit",
+      "tags": [
+        "quote"
+      ],
+      "name": "quote-accent",
+      "hidden": false,
+      "render": "personal/slide-015.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 16,
+      "title": "Two numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-2"
+      ],
+      "name": "numbered-2-cards",
+      "hidden": false,
+      "render": "personal/slide-016.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 17,
+      "title": "Two numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-2"
+      ],
+      "name": "numbered-2-rows",
+      "hidden": false,
+      "render": "personal/slide-017.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 18,
+      "title": "Two numbered points as circles on a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-2"
+      ],
+      "name": "numbered-2-circles",
+      "hidden": false,
+      "render": "personal/slide-018.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 19,
+      "title": "Three numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-3"
+      ],
+      "name": "numbered-3-cards",
+      "hidden": false,
+      "render": "personal/slide-019.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 20,
+      "title": "Three numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-3"
+      ],
+      "name": "numbered-3-rows",
+      "hidden": false,
+      "render": "personal/slide-020.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 21,
+      "title": "Three numbered points as circles on a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-3"
+      ],
+      "name": "numbered-3-circles",
+      "hidden": false,
+      "render": "personal/slide-021.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 22,
+      "title": "Four numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-4"
+      ],
+      "name": "numbered-4-cards",
+      "hidden": false,
+      "render": "personal/slide-022.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 23,
+      "title": "Four numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-4"
+      ],
+      "name": "numbered-4-rows",
+      "hidden": false,
+      "render": "personal/slide-023.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 24,
+      "title": "Four numbered points as circles on a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-4"
+      ],
+      "name": "numbered-4-circles",
+      "hidden": false,
+      "render": "personal/slide-024.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 25,
+      "title": "Five numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-5"
+      ],
+      "name": "numbered-5-cards",
+      "hidden": false,
+      "render": "personal/slide-025.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 26,
+      "title": "Five numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-5"
+      ],
+      "name": "numbered-5-rows",
+      "hidden": false,
+      "render": "personal/slide-026.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 27,
+      "title": "Five numbered points as circles on a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-5"
+      ],
+      "name": "numbered-5-circles",
+      "hidden": false,
+      "render": "personal/slide-027.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 28,
+      "title": "Six numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-6"
+      ],
+      "name": "numbered-6-cards",
+      "hidden": false,
+      "render": "personal/slide-028.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 29,
+      "title": "Six numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-6"
+      ],
+      "name": "numbered-6-rows",
+      "hidden": false,
+      "render": "personal/slide-029.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 30,
+      "title": "Six numbered points as circles on a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-6"
+      ],
+      "name": "numbered-6-circles",
+      "hidden": false,
+      "render": "personal/slide-030.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 31,
+      "title": "Seven numbered points as cards, a grid",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-7"
+      ],
+      "name": "numbered-7-cards",
+      "hidden": false,
+      "render": "personal/slide-031.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 32,
+      "title": "Seven numbered points as rows, large numbers",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-7"
+      ],
+      "name": "numbered-7-rows",
+      "hidden": false,
+      "render": "personal/slide-032.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 33,
+      "title": "Eight numbered points as cards, two panels of four",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-8"
+      ],
+      "name": "numbered-8-cards",
+      "hidden": false,
+      "render": "personal/slide-033.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 34,
+      "title": "Eight numbered points as rows, two columns of four",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "numbered-8"
+      ],
+      "name": "numbered-8-rows",
+      "hidden": false,
+      "render": "personal/slide-034.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 35,
+      "title": "Two options in two columns",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "comparison"
+      ],
+      "name": "comparison-2-columns",
+      "hidden": false,
+      "render": "personal/slide-035.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 36,
+      "title": "Before and after, with an arrow between",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "comparison"
+      ],
+      "name": "comparison-before-after",
+      "hidden": false,
+      "render": "personal/slide-036.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 37,
+      "title": "Pros and cons with a verdict",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "comparison"
+      ],
+      "name": "comparison-pros-cons",
+      "hidden": false,
+      "render": "personal/slide-037.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 38,
+      "title": "Three options in three columns",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "comparison"
+      ],
+      "name": "comparison-3-columns",
+      "hidden": false,
+      "render": "personal/slide-038.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 39,
+      "title": "A table of 3 columns and five rows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "table"
+      ],
+      "name": "table-3-columns",
+      "hidden": false,
+      "render": "personal/slide-039.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 40,
+      "title": "A table of 3 columns with one column highlighted",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "table"
+      ],
+      "name": "table-3-highlight",
+      "hidden": false,
+      "render": "personal/slide-040.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 41,
+      "title": "A table of 5 columns and five rows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "table"
+      ],
+      "name": "table-5-columns",
+      "hidden": false,
+      "render": "personal/slide-041.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 42,
+      "title": "A table of 5 columns with one column highlighted",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "table"
+      ],
+      "name": "table-5-highlight",
+      "hidden": false,
+      "render": "personal/slide-042.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 43,
+      "title": "Three next steps as a checklist",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-3-checklist",
+      "hidden": false,
+      "render": "personal/slide-043.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 44,
+      "title": "Three next steps beside a decision panel",
+      "layout": "Content Right Panel",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-3-panel",
+      "hidden": false,
+      "render": "personal/slide-044.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 45,
+      "title": "Four next steps as a checklist",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-4-checklist",
+      "hidden": false,
+      "render": "personal/slide-045.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 46,
+      "title": "Four next steps beside a decision panel",
+      "layout": "Content Right Panel",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-4-panel",
+      "hidden": false,
+      "render": "personal/slide-046.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 47,
+      "title": "Five next steps as a checklist",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-5-checklist",
+      "hidden": false,
+      "render": "personal/slide-047.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 48,
+      "title": "Five next steps beside a decision panel",
+      "layout": "Content Right Panel",
+      "kind": "kit",
+      "tags": [
+        "next-steps"
+      ],
+      "name": "next-steps-5-panel",
+      "hidden": false,
+      "render": "personal/slide-048.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 49,
+      "title": "Closing slide, plain",
+      "layout": "Title",
+      "kind": "kit",
+      "tags": [
+        "contact"
+      ],
+      "name": "closing-plain",
+      "hidden": false,
+      "render": "personal/slide-049.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 50,
+      "title": "Closing slide, on an accent band",
+      "layout": "Title Band",
+      "kind": "kit",
+      "tags": [
+        "contact"
+      ],
+      "name": "closing-band",
+      "hidden": false,
+      "render": "personal/slide-050.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 51,
+      "title": "Closing slide, on a full accent ground",
+      "layout": "Title Accent",
+      "kind": "kit",
+      "tags": [
+        "contact"
+      ],
+      "name": "closing-accent",
+      "hidden": false,
+      "render": "personal/slide-051.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 52,
+      "title": "A contact slide for one person, with three ways to reach them",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "contact"
+      ],
+      "name": "contact-card",
+      "hidden": false,
+      "render": "personal/slide-052.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 53,
+      "title": "A contact slide for two people",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "contact"
+      ],
+      "name": "contact-two",
+      "hidden": false,
+      "render": "personal/slide-053.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 54,
+      "title": "Three numbered chevrons with text beneath",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-chevrons-3",
+      "hidden": false,
+      "render": "personal/slide-054.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 55,
+      "title": "Three steps as markers on an arrow",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-line-3",
+      "hidden": false,
+      "render": "personal/slide-055.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 56,
+      "title": "Three cards joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-cards-3",
+      "hidden": false,
+      "render": "personal/slide-056.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 57,
+      "title": "Four numbered chevrons with text beneath",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-chevrons-4",
+      "hidden": false,
+      "render": "personal/slide-057.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 58,
+      "title": "Four steps as markers on an arrow",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-line-4",
+      "hidden": false,
+      "render": "personal/slide-058.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 59,
+      "title": "Four cards joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-cards-4",
+      "hidden": false,
+      "render": "personal/slide-059.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 60,
+      "title": "Five numbered chevrons with text beneath",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-chevrons-5",
+      "hidden": false,
+      "render": "personal/slide-060.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 61,
+      "title": "Five steps as markers on an arrow",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-line-5",
+      "hidden": false,
+      "render": "personal/slide-061.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 62,
+      "title": "Five cards joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-up-to-5"
+      ],
+      "name": "process-cards-5",
+      "hidden": false,
+      "render": "personal/slide-062.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 63,
+      "title": "Six numbered chevrons with text beneath",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-6-plus"
+      ],
+      "name": "process-chevrons-6",
+      "hidden": false,
+      "render": "personal/slide-063.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 64,
+      "title": "Six steps as markers on an arrow",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-6-plus"
+      ],
+      "name": "process-line-6",
+      "hidden": false,
+      "render": "personal/slide-064.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 65,
+      "title": "Six cards joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-6-plus"
+      ],
+      "name": "process-cards-6",
+      "hidden": false,
+      "render": "personal/slide-065.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 66,
+      "title": "Seven cards in two rows, the flow turning back",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "process",
+        "process-6-plus"
+      ],
+      "name": "process-snake-7",
+      "hidden": false,
+      "render": "personal/slide-066.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 67,
+      "title": "Three milestones along a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-horizontal-3",
+      "hidden": false,
+      "render": "personal/slide-067.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 68,
+      "title": "Three milestones down a vertical line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-vertical-3",
+      "hidden": false,
+      "render": "personal/slide-068.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 69,
+      "title": "Three phases as bars on rows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-bars-3",
+      "hidden": false,
+      "render": "personal/slide-069.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 70,
+      "title": "Four milestones along a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-horizontal-4",
+      "hidden": false,
+      "render": "personal/slide-070.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 71,
+      "title": "Four milestones above and below a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-alternating-4",
+      "hidden": false,
+      "render": "personal/slide-071.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 72,
+      "title": "Four milestones down a vertical line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-vertical-4",
+      "hidden": false,
+      "render": "personal/slide-072.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 73,
+      "title": "Four phases as bars on rows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-bars-4",
+      "hidden": false,
+      "render": "personal/slide-073.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 74,
+      "title": "Five milestones along a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-horizontal-5",
+      "hidden": false,
+      "render": "personal/slide-074.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 75,
+      "title": "Five milestones above and below a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-alternating-5",
+      "hidden": false,
+      "render": "personal/slide-075.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 76,
+      "title": "Five milestones down a vertical line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-vertical-5",
+      "hidden": false,
+      "render": "personal/slide-076.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 77,
+      "title": "Five phases as bars on rows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-bars-5",
+      "hidden": false,
+      "render": "personal/slide-077.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 78,
+      "title": "Six milestones along a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-horizontal-6",
+      "hidden": false,
+      "render": "personal/slide-078.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 79,
+      "title": "Six milestones above and below a line",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "timeline"
+      ],
+      "name": "timeline-alternating-6",
+      "hidden": false,
+      "render": "personal/slide-079.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 80,
+      "title": "A root with three children",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "hierarchy"
+      ],
+      "name": "hierarchy-tree-3",
+      "hidden": false,
+      "render": "personal/slide-080.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 81,
+      "title": "An org chart: a head, three leads and their teams",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "hierarchy"
+      ],
+      "name": "hierarchy-org-chart",
+      "hidden": false,
+      "render": "personal/slide-081.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 82,
+      "title": "A root with four children",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "hierarchy"
+      ],
+      "name": "hierarchy-tree-4",
+      "hidden": false,
+      "render": "personal/slide-082.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 83,
+      "title": "A tree of three levels: a root, two branches, four leaves",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "hierarchy"
+      ],
+      "name": "hierarchy-tree-levels",
+      "hidden": false,
+      "render": "personal/slide-083.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 84,
+      "title": "A pyramid of four levels with text beside it",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "hierarchy"
+      ],
+      "name": "hierarchy-pyramid",
+      "hidden": false,
+      "render": "personal/slide-084.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 85,
+      "title": "Three layers stacked",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "architecture"
+      ],
+      "name": "architecture-layers-3",
+      "hidden": false,
+      "render": "personal/slide-085.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 86,
+      "title": "Four layers stacked",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "architecture"
+      ],
+      "name": "architecture-layers-4",
+      "hidden": false,
+      "render": "personal/slide-086.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 87,
+      "title": "A hub with four spokes",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "architecture"
+      ],
+      "name": "architecture-hub-4",
+      "hidden": false,
+      "render": "personal/slide-087.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 88,
+      "title": "Five layers stacked",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "architecture"
+      ],
+      "name": "architecture-layers-5",
+      "hidden": false,
+      "render": "personal/slide-088.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 89,
+      "title": "A hub with six spokes",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "architecture"
+      ],
+      "name": "architecture-hub-6",
+      "hidden": false,
+      "render": "personal/slide-089.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 90,
+      "title": "Three boxes in a row joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "flow"
+      ],
+      "name": "flow-boxes-3",
+      "hidden": false,
+      "render": "personal/slide-090.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 91,
+      "title": "Four boxes in a row joined by arrows",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "flow"
+      ],
+      "name": "flow-boxes-4",
+      "hidden": false,
+      "render": "personal/slide-091.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 92,
+      "title": "A flow that branches in two after a decision",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "flow"
+      ],
+      "name": "flow-branch",
+      "hidden": false,
+      "render": "personal/slide-092.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 93,
+      "title": "A loop of four steps",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "flow"
+      ],
+      "name": "flow-loop-4",
+      "hidden": false,
+      "render": "personal/slide-093.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 94,
+      "title": "A loop of six steps",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "flow"
+      ],
+      "name": "flow-loop-6",
+      "hidden": false,
+      "render": "personal/slide-094.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 95,
+      "title": "A bar chart, one series, with value labels",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-bar",
+      "hidden": false,
+      "render": "personal/slide-095.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 96,
+      "title": "A column chart, one series, with gridlines",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-column",
+      "hidden": false,
+      "render": "personal/slide-096.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 97,
+      "title": "A line chart, three series, with a legend",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-line",
+      "hidden": false,
+      "render": "personal/slide-097.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 98,
+      "title": "A donut chart with its legend and a note beside it",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-donut",
+      "hidden": false,
+      "render": "personal/slide-098.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 99,
+      "title": "A stacked bar chart, three series",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-stacked-bar",
+      "hidden": false,
+      "render": "personal/slide-099.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 100,
+      "title": "A stacked column chart, three series",
+      "layout": "Title Only",
+      "kind": "kit",
+      "tags": [
+        "chart"
+      ],
+      "name": "chart-stacked-column",
+      "hidden": false,
+      "render": "personal/slide-100.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 101,
+      "title": "A picture left, text right",
+      "layout": "Image Left",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-left",
+      "hidden": false,
+      "render": "personal/slide-101.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 102,
+      "title": "A picture right, text left",
+      "layout": "Image Right",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-right",
+      "hidden": false,
+      "render": "personal/slide-102.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 103,
+      "title": "A full-bleed picture with its title",
+      "layout": "Image Full",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-full",
+      "hidden": false,
+      "render": "personal/slide-103.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 104,
+      "title": "A picture with a caption",
+      "layout": "Image Caption",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-caption",
+      "hidden": false,
+      "render": "personal/slide-104.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 105,
+      "title": "A grid of two pictures",
+      "layout": "Image Grid 2",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-grid-2",
+      "hidden": false,
+      "render": "personal/slide-105.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 106,
+      "title": "A grid of three pictures",
+      "layout": "Image Grid 3",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-grid-3",
+      "hidden": false,
+      "render": "personal/slide-106.png"
+    },
+    {
+      "kit": "personal",
+      "slide": 107,
+      "title": "A grid of four pictures",
+      "layout": "Image Grid 4",
+      "kind": "kit",
+      "tags": [
+        "image-layout"
+      ],
+      "name": "image-grid-4",
+      "hidden": false,
+      "render": "personal/slide-107.png"
+    }
+  ]
+}

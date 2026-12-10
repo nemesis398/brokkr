@@ -166,10 +166,10 @@ def lint(path: Path) -> list:
         if layout in quotes and sum(el["slot"] == 1 for el in s["elements"]) > 1:
             found.append(("error", f"{where}: the quote's first placeholder holds one sentence; give the second "
                                    f"line slot 2"))
-        if any(p["type"] == "pic" and p["cx"] >= PICTURE_AREA for p in _layout(layout)["placeholders"]):
-            found.append(("warning", f"{where}: layout {layout!r} has a picture area the builder cannot fill, so it "
-                                     f"renders empty; build the view as a kit composition, or place the picture "
-                                     f"by hand before the deck goes out and list it in the handover"))
+        if not s["picture"] and any(p["type"] == "pic" and p["cx"] >= PICTURE_AREA
+                                    for p in _layout(layout)["placeholders"]):
+            found.append(("warning", f"{where}: layout {layout!r} has a picture area and the slide gives no "
+                                     f"picture:, so it renders empty; give picture: a PNG, JPEG or SVG file"))
         if _rule("chapter_is_agenda_item", False) and layout in chapters and agenda and claim not in agenda:
             found.append(("error", f"{where}: the chapter {claim!r} is not an agenda item word for word"))
         if named:

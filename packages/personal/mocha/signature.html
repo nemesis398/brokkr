@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<style>
+@media (prefers-color-scheme: dark) {
+  .sig { background-color: #1e1e2e !important; }
+  .name { color: #cdd6f4 !important; }
+  .role { color: #a6adc8 !important; }
+  .line { color: #cdd6f4 !important; }
+  .link { color: #cba6f7 !important; }
+  .bar { border-left-color: #cba6f7 !important; }
+}
+</style>
+</head>
+<body style="margin: 0;">
+<table class="sig" role="presentation" cellpadding="0" cellspacing="0" border="0" style="background-color: ${color_base}; border-collapse: collapse; max-width: 480px;">
+<tr>
+<td class="bar" style="border-left: 3px solid ${color_mauve}; padding: 10px 16px; font-family: 'JetBrains Mono', Menlo, Consolas, monospace; font-size: 13px; line-height: 20px; color: ${color_text};">
+<div class="name" style="font-size: 15px; font-weight: bold; color: ${color_text};">${name}</div>
+<div class="role" style="color: ${color_subtext1};">${role}</div>
+<div class="line" style="padding-top: 6px; color: ${color_text};"><a class="link" href="mailto:${mail}" style="color: ${color_mauve}; text-decoration: none;">${mail}</a></div>
+<div class="line" style="color: ${color_text};"><a class="link" href="https://${web}" style="color: ${color_mauve}; text-decoration: none;">${web}</a></div>
+</td>
+</tr>
+</table>
+</body>
+</html>

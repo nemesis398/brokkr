@@ -221,10 +221,12 @@ def test_a_quote_holds_one_sentence_in_its_first_placeholder(tmp_path):
     assert not any("slot 2" in m for m in errors(run(deck(ok), tmp_path)))
 
 
-def test_a_picture_area_deck_py_cannot_fill_is_warned(tmp_path):
+def test_a_picture_area_without_a_picture_is_warned_and_one_with_it_is_not(tmp_path):
     s = {"type": "image-right", "layout": "Picture Right A", "claim": "Ein Bild zeigt es.",
          "elements": ["a"]}
-    assert any("slide 1" in m and "picture" in m for m in warnings(run(deck(s), tmp_path)))
+    assert any("slide 1" in m and "picture:" in m for m in warnings(run(deck(s), tmp_path)))
+    filled = dict(s, picture="halle.png")
+    assert not any("picture" in m for m in warnings(run(deck(filled), tmp_path)))
 
 
 def test_the_lively_keys_pass_and_code_is_not_read_for_pronouns(tmp_path):

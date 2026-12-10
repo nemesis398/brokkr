@@ -1,0 +1,132 @@
+# The personal design package, mocha flavor. Written by packages/personal/build.py; change build.py, not this file.
+name: personal-mocha
+paths:
+  master: master.pptx
+  tokens: tokens.json
+  library_index: library/index.json
+  pictograms_index: library/pictograms/index.json
+  kits_dir: [kits]
+  doc_template: doc-template.docx
+  sheet_template: sheet-template.xltx
+  fonts: fonts
+artifact: {embed_fonts: true}
+layouts:
+  types:
+    title: {name: Title, slots: [1]}
+    chapter: {name: Chapter, slots: [1]}
+    agenda: {name: Agenda, slots: agenda}
+    content: {name: Content, slots: [10]}
+    two-content: {name: Two Content, slots: [1, 2]}
+    three-content: {name: Three Content, slots: [1, 2, 3]}
+    quote: {name: Quote, slots: [14, 15]}
+    title-only: {name: Title Only, slots: []}
+    title-band: {name: Title Band, slots: [1]}
+    title-accent: {name: Title Accent, slots: [1]}
+    chapter-band: {name: Chapter Band, slots: [1]}
+    chapter-accent: {name: Chapter Accent, slots: [1]}
+    quote-band: {name: Quote Band, slots: [14, 15]}
+    quote-accent: {name: Quote Accent, slots: [14, 15]}
+    image-left: {name: Image Left, slots: [1]}
+    image-right: {name: Image Right, slots: [1]}
+    image-full: {name: Image Full, slots: []}
+    image-grid-2: {name: Image Grid 2, slots: []}
+    image-grid-3: {name: Image Grid 3, slots: []}
+    image-grid-4: {name: Image Grid 4, slots: []}
+    image-caption: {name: Image Caption, slots: [1]}
+  source_idx: 13
+  # Chapter Accent has no progress strip (its ground is the accent, where the strip's colors would vanish),
+  # so it is a divider outside the agenda and not listed here.
+  chapter: [Chapter, Chapter Band]
+  agenda: [Agenda]
+  quote: [Quote, Quote Band, Quote Accent]
+roles:
+  ink: text
+  accent: mauve
+  accent_soft: blue
+  ground: base
+  on_ground: text
+  number_on_light: accent1
+  number_on_dark: accent1
+sizes:
+  strip_pt: 14
+  strip_muted_pct: 85
+  display_number_pt: 72
+  bullet_scale: 1.6
+  cap_height: 0.73
+  top_margin: 400000
+  char_em: 0.6  # JetBrains Mono: every glyph is 0.6 em wide, so the fit check counts it so
+code:
+  font: JetBrains Mono
+  em: 0.6
+  ground: surface0
+  text: text
+  key: blue
+  syntax:
+    Keyword: mauve
+    Name.Tag: mauve
+    Name.Builtin: blue
+    Literal.String: teal
+    Literal.Number: blue
+    Comment: subtext0
+styles:
+  footer: "{title}"
+  doc:
+    title: Title
+    subtitle: Subtitle
+    heading: "Heading {level}"
+    bullet: List Bullet
+    number: List Number
+    quote: Quote
+    caption: Caption
+    table: Personal Table
+    table_text_floor_pt: 9
+  sheet:
+    title: Sheet Title
+    subtitle: Sheet Subtitle
+    info: Sheet Info
+    head: Table Head
+    total: Total Row
+    total_label: Summe
+    columns:
+      text: {style: Cell}
+      int: {style: Cell, format: "0"}
+      number: {style: Cell, format: "#,##0.00"}
+      euro: {style: Money}
+      percent: {style: Share}
+      date: {style: Day}
+rules:
+  max_elements: 7
+  modes: [show, inform]
+  claim_end: ".?!"
+  icon_source: any
+  default_language: de
+  named_layouts: [Title, Title Band, Title Accent, Chapter, Chapter Band, Chapter Accent, Agenda, Quote, Quote Band,
+                  Quote Accent]
+  chapter_is_agenda_item: true
+  language:
+    de:
+      # matched as written: the formal "Sie" and "Ihre" address the reader
+      pronouns: [sie, ihr, ihre, ihren, ihrem, ihrer, ihres]
+      pronouns_any_case: [deren, dessen]
+      abbreviations: ["z. B.", "d. h.", "u. a.", "u. U.", "o. ä.", bzw., ca., Nr., vgl., ggf., usw., etc., inkl.,
+                      evtl., bspw., "e. g.", "i. e."]
+      ordinals: true
+    en:
+      pronouns: []
+      abbreviations: ["e. g.", "i. e.", etc., "No.", approx.]
+kits:
+  furniture: [Note, Sticker, Link]
+diagram:
+  name: personal-mocha
+  description: "Catppuccin Mocha with Mauve first: Base ground, soft tinted fills, readable text."
+  background: base
+  text: text
+  muted: subtext0
+  line: overlay2
+  accents: [mauve, blue, teal, peach, green, red]
+  roles: {primary: 0, secondary: 1, before: 5, after: 4}
+  tint: 0.2
+  font_family: 2
+signature:
+  html: signature.html
+  text: signature.txt
