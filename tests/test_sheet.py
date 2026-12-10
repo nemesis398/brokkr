@@ -179,3 +179,41 @@ def test_a_package_without_a_sheet_template_is_named(plain, tmp_path, monkeypatc
     monkeypatch.setitem(plain.data["paths"], "sheet_template", "nowhere.xltx")
     with pytest.raises(PackageError, match="paths.sheet_template not found"):
         sheet.build_xlsx(write(tmp_path, BASE), tmp_path / "x.xlsx")
+
+
+# --- the whole-sheet ground of a dark template ---------------------------------
+
+def _ground_template(plain, tmp_path, monkeypatch, color="FF112233"):
+    """A copy of the plain template whose first sheet gives every column (A to XFD) a solid COLOR fill."""
+    from openpyxl.styles import PatternFill
+    from openpyxl.worksheet.dimensions import ColumnDimension
+    wb = openpyxl.load_workbook(plain.file("sheet_template"))
+    dim = ColumnDimension(wb.worksheets[0], index="A", min=1, max=16384)
+    dim.fill = PatternFill("solid", fgColor=color)
+    wb.worksheets[0].column_dimensions["A"] = dim
+    path = tmp_path / "ground.xltx"
+    wb.save(path)
+    monkeypatch.setitem(plain.data["paths"], "sheet_template", str(path))
+
+
+def _default_styles(ws):
+    """The column ranges that carry a style, with the fill color of each."""
+    return {(d.min, d.max): d.fill.fgColor.rgb for d in ws.column_dimensions.values() if d.has_style}
+
+
+def test_a_template_that_grounds_every_column_grounds_every_column_of_each_sheet(plain, tmp_path, monkeypatch):
+    _ground_template(plain, tmp_path, monkeypatch)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    wb = openpyxl.load_workbook(out)
+    # five table columns, each with its own width and the ground, then F to XFD in one range with the ground
+    got = _default_styles(wb["Positionen"])
+    assert got == {(i, i): "FF112233" for i in range(1, 6)} | {(6, 16384): "FF112233"}
+    assert _default_styles(wb["Notizen"]) == {(1, 1): "FF112233", (2, 16384): "FF112233"}
+    assert wb["Positionen"].column_dimensions["B"].width >= 10  # the widths survive
+    assert sheet.check_xlsx(out) == []
+
+
+def test_a_template_without_a_ground_leaves_the_columns_as_they_were(built):
+    wb = openpyxl.load_workbook(built)
+    assert _default_styles(wb["Positionen"]) == {} and _default_styles(wb["Notizen"]) == {}

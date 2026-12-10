@@ -229,16 +229,27 @@ def roundtrip(work, image=IMAGE, builder_dir=BUILDER_DIR, fonts=()):
     return r.returncode
 
 
+def _flag(argv, name):
+    """The value after `name` in argv, None when the flag is absent; a flag without a value ends the run."""
+    if name not in argv:
+        return None
+    at = argv.index(name) + 1
+    if at >= len(argv) or argv[at].startswith("--"):
+        sys.exit(f"{name} needs a value")
+    return argv[at]
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "build":
         build(sys.argv[2])
     elif len(sys.argv) >= 3 and sys.argv[1] == "roundtrip":
-        img = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else IMAGE
+        img = _flag(sys.argv, "--image") or IMAGE
+        package_dir = _flag(sys.argv, "--package")
         fonts = ()
-        if "--package" in sys.argv:
+        if package_dir is not None:
             from .package import PackageError, load
             try:
-                fonts = load(sys.argv[sys.argv.index("--package") + 1]).fonts()
+                fonts = load(package_dir).fonts()
             except PackageError as e:
                 sys.exit(str(e))
         sys.exit(roundtrip(sys.argv[2], img, fonts=fonts))

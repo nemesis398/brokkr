@@ -8,14 +8,19 @@ a slide counter, speaker notes behind the `n` key. It is generated from `deck.ya
 edited on its own; its first line says so. The design-system page shows what the package holds:
 colors, type scale, layouts, kit compositions, the diagram palette and the signature.
 
-Both pages are one file and load nothing: fonts and pictures are data URLs. Colors and fonts come
-from the package's tokens as CSS custom properties on `:root`; the package may add a CSS file
-(`paths.css`), which follows them and so wins. A kit composition is drawn in the pptx, not in
-HTML, so the page shows its library render with the filled texts beside it.
+Both pages are one file and load nothing: pictures are data URLs, and so are the fonts of the
+package's font folders (paths.fonts, subfolders included, as the builder reads them) when its
+manifest opts in with `artifact: {embed_fonts: true}`, which only a font licence that lets the files
+be passed on allows; otherwise the page names the families in its CSS font stack and embeds no
+font. Colors and fonts come from the package's tokens as CSS custom properties on `:root`; the
+package may add a CSS file (`paths.css`), which follows them and so wins. A kit composition is drawn in the pptx, not in
+HTML, so the page shows its library render with the filled texts beside it, and a slide's chart
+data as a table beside that; a slide's picture shows as a data URL of the file the build checks.
 """
 import base64
 import html as htmllib
 import json
+import math
 import re
 import struct
 import zipfile
@@ -23,10 +28,9 @@ from pathlib import Path
 
 from . import code as codelib
 from . import deck, palette, signature
-from .package import MANIFEST, PackageError
+from .package import MANIFEST, PackageError, hex_color
 
 PAGE_PT = 960  # the width of the stage in points: 13.333 in, the width of the slide
-HEX = re.compile(r"#[0-9a-fA-F]{6}")
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
         ".webp": "image/webp", ".svg": "image/svg+xml"}
 FONT_MIME = {".ttf": "font/ttf", ".otf": "font/otf", ".woff": "font/woff", ".woff2": "font/woff2"}
@@ -36,7 +40,10 @@ WEIGHTS = (("extralight", 200), ("ultralight", 200), ("semibold", 600), ("demibo
            ("heavy", 900), ("regular", 400), ("normal", 400), ("book", 400))
 DEFAULT_CLRMAP = {"bg1": "lt1", "tx1": "dk1", "bg2": "lt2", "tx2": "dk2"}
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-CSS_LOAD = re.compile(r"@import|url\(\s*(?![\"']?(?:data:|#))|</|<!--", re.I)
+# What a package's CSS may not hold: a load (@import, a url() but a data URL or an anchor, image-set()
+# and src(), which take a plain string), markup, and any backslash, since an escape such as u\72l(
+# spells url( past this check.
+CSS_LOAD = re.compile(r"@import|url\(\s*(?![\"']?(?:data:|#))|image-set\(|\bsrc\(|</|<!--|\\", re.I)
 DEFAULT_BODY = {1: 20.0, 2: 18.0, 3: 16.0}
 DEFAULT_TITLE = 36.0
 
@@ -71,9 +78,7 @@ def _luminance(hexv):
 # --- tokens: colors, scale, fonts ----------------------------------------------
 
 def _hex(value, where):
-    if not isinstance(value, str) or not HEX.fullmatch(value):
-        raise PackageError(f"{MANIFEST}: paths.tokens: {where} is a color like #RRGGBB, not {value!r}")
-    return value.upper()
+    return hex_color(value, where)
 
 
 def theme_colors(pkg):
@@ -83,7 +88,9 @@ def theme_colors(pkg):
 
 def brand_colors(pkg):
     """{name: '#RRGGBB'} of the tokens' brand colors, in the tokens' order."""
-    return {name: "#" + pkg.color(name) for name in (pkg.tokens.get("brand") or {}).get("colors") or {}}
+    colors = (pkg.tokens.get("brand") or {}).get("colors") or {}
+    return {name: _hex(entry.get("hex") if isinstance(entry, dict) else entry, f"brand.colors.{name}.hex")
+            for name, entry in colors.items()}
 
 
 def color_map(pkg):
@@ -107,23 +114,47 @@ def scheme_color(pkg, name):
     return theme[slot]
 
 
+def _pt(value, where):
+    """A size from the tokens, a number above 0, refused by key when it is anything else."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        raise PackageError(f"{MANIFEST}: paths.tokens: {where} is a number above 0, not {value!r}")
+    return float(value)
+
+
+def _body_rows(body, where):
+    if not isinstance(body, dict):
+        raise PackageError(f"{MANIFEST}: paths.tokens: {where} maps a level (1, 2, 3 ...) to a size in points")
+    for k in body:
+        if not (isinstance(k, str) and k.isdigit() and int(k) >= 1):
+            raise PackageError(f"{MANIFEST}: paths.tokens: {where}.{k} names no level; a level is a whole number from 1")
+    return [(f"Body {int(k)}", _pt(v, f"{where}.{k}")) for k, v in sorted(body.items(), key=lambda kv: int(kv[0]))]
+
+
 def type_scale(pkg):
     """[(label, pt)] from the tokens' type scale, else their styles; the display number from sizes."""
     tokens = pkg.tokens
     scale = (tokens.get("type_scale") or {}).get("slide")
     rows = []
     if isinstance(scale, dict) and isinstance(scale.get("body"), dict):
-        rows.append(("Title", float(scale.get("title", DEFAULT_TITLE))))
-        rows += [(f"Body {k}", float(v)) for k, v in sorted(scale["body"].items())]
+        rows.append(("Title", _pt(scale.get("title", DEFAULT_TITLE), "type_scale.slide.title")))
+        rows += _body_rows(scale["body"], "type_scale.slide.body")
         if "caption" in scale:
-            rows.append(("Caption", float(scale["caption"])))
+            rows.append(("Caption", _pt(scale["caption"], "type_scale.slide.caption")))
     else:
         styles = tokens.get("styles") or {}
         if "title" in styles:
-            rows.append(("Title", float(styles["title"])))
-        rows += [(f"Body {k}", float(v)) for k, v in sorted((styles.get("body") or {}).items())]
+            rows.append(("Title", _pt(styles["title"], "styles.title")))
+        rows += _body_rows(styles.get("body") or {}, "styles.body")
     rows.append(("Display number", float(pkg.get("sizes.display_number_pt"))))
     return rows
+
+
+def slide_size(pkg):
+    """(cx, cy) of the slide in EMU from the tokens, else 16:9 at 13.333 in."""
+    slide = pkg.tokens.get("slide") or {}
+    if not isinstance(slide, dict):
+        raise PackageError(f"{MANIFEST}: paths.tokens: slide is a mapping of cx and cy, not {slide!r}")
+    return tuple(_pt(slide.get(k, v), f"slide.{k}") for k, v in (("cx", 12192000), ("cy", 6858000)))
 
 
 def _sizes(pkg):
@@ -166,10 +197,13 @@ def _font_meta(path, data):
 
 
 def font_faces(pkg):
-    """The @font-face rules of the package's font folders, the files as data URLs."""
+    """The @font-face rules of the package's font folders, the files as data URLs; none unless the
+    manifest opts in with artifact.embed_fonts."""
+    if pkg.get("artifact.embed_fonts", False) is not True:
+        return ""
     rules = []
     for folder in pkg.fonts():
-        for path in sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in FONT_MIME):
+        for path in sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in FONT_MIME):
             data = path.read_bytes()
             family, weight, italic = _font_meta(path, data)
             ext = path.suffix.lower()
@@ -193,7 +227,7 @@ def package_css(pkg):
     bad = CSS_LOAD.search(css)
     if bad:
         raise PackageError(f"{MANIFEST}: paths.css: {path} holds {bad.group(0).strip()!r}; the page loads "
-                           f"nothing, so no @import or url() but a data URL, and no markup")
+                           f"nothing, so no @import, image-set() or url() but a data URL, no markup and no backslash escape")
     return css
 
 
@@ -202,7 +236,7 @@ def variables(pkg):
     tokens = pkg.tokens
     bg, fg = scheme_color(pkg, "bg1"), scheme_color(pkg, "tx1")
     dark = _luminance(bg) < deck.DARK
-    pt_width = (tokens.get("slide") or {}).get("cx", 12192000) / deck.EMU_PER_PT
+    pt_width = slide_size(pkg)[0] / deck.EMU_PER_PT
     title, body, caption = _sizes(pkg)
     fonts = (tokens.get("theme") or {}).get("fonts") or {}
     rows = [("--bg", bg), ("--fg", fg),
@@ -280,13 +314,36 @@ def _element_html(el, pkg, dark):
     return "\n".join(parts)
 
 
+def _value(v):
+    """A chart value as written, without the exponent :g gives a large number."""
+    return str(int(v)) if float(v).is_integer() else repr(float(v))
+
+
+def _chart_html(chart):
+    """A slide's chart data as a table: the categories down, the series across."""
+    head = "".join(f'<th scope="col">{esc(ser["name"])}</th>' for ser in chart["series"])
+    rows = "\n".join(f'<tr><th scope="row">{esc(cat)}</th>'
+                     + "".join(f"<td>{_value(ser['values'][i])}</td>" for ser in chart["series"]) + "</tr>"
+                     for i, cat in enumerate(chart["categories"]))
+    return (f'<table class="chart"><caption>{esc(chart["name"] or "Chart data")}</caption>\n'
+            f"<tr><th></th>{head}</tr>\n{rows}\n</table>")
+
+
+def _picture_html(s):
+    """The slide's picture, the file deck._picture_file checked, as a data URL."""
+    path = s["picture"]["file"]
+    return (f'<figure class="picture"><img src="{_data_url(MIME[path.suffix.lower()], path.read_bytes())}" '
+            f'alt="{esc(path.name)}"></figure>')
+
+
 def _kit_html(s, pkg, dark):
     ref = s["library"]
     uri = render_uri(pkg, ref)
     picture = (f'<figure class="render"><img src="{uri}" alt="{esc(ref)}"></figure>' if uri else
                f'<figure class="render"><p class="no-render">No render in the library index for {esc(ref)}.</p></figure>')
     items = "\n".join(f"<li>{_element_html(el, pkg, dark)}</li>" for el in s["elements"])
-    return f'<div class="kit">{picture}\n<ol class="fields">\n{items}\n</ol></div>'
+    chart = f"\n{_chart_html(s['chart'])}" if s["chart"] else ""
+    return f'<div class="kit">{picture}\n<div class="side"><ol class="fields">\n{items}\n</ol>{chart}</div></div>'
 
 
 def _slide_html(n, total, s, d, pkg, dark, chapters):
@@ -295,16 +352,21 @@ def _slide_html(n, total, s, d, pkg, dark, chapters):
     if s["claim"]:
         parts.append(f"<h1>{esc(s['claim'])}</h1>")
     if s["library"]:
-        parts.append(_kit_html(s, pkg, dark))
+        main = _kit_html(s, pkg, dark)
     else:
         slots = sorted({el["slot"] for el in s["elements"]})
         if len(slots) > 1:
             cols = "\n".join('<div class="slot">\n' + "\n".join(
                 _element_html(el, pkg, dark) for el in s["elements"] if el["slot"] == k) + "\n</div>" for k in slots)
-            parts.append(f'<div class="cols" style="--n:{len(slots)}">\n{cols}\n</div>')
+            main = f'<div class="cols" style="--n:{len(slots)}">\n{cols}\n</div>'
         else:
-            parts.append('<div class="body">\n' + "\n".join(_element_html(el, pkg, dark) for el in s["elements"])
-                         + "\n</div>")
+            main = ('<div class="body">\n' + "\n".join(_element_html(el, pkg, dark) for el in s["elements"])
+                    + "\n</div>")
+        if s["chart"]:  # the build refuses a chart outside a kit composition; the page still shows its data
+            main = f'<div class="with-media">{main}\n{_chart_html(s["chart"])}</div>'
+    if s["picture"]:
+        main = f'<div class="with-media">{main}\n{_picture_html(s)}</div>'
+    parts.append(main)
     if s["source"]:
         parts.append(f'<p class="source">{esc(s["source"])}</p>')
     parts.append(f'<footer><span>{esc(d["footer"])}</span><span>{n}</span></footer>')
@@ -357,6 +419,14 @@ pre.code code { font: inherit; }
 .no-render { color: var(--muted); font-size: calc(var(--pt) * var(--size-caption)); }
 .fields { margin: 0; padding-left: 1.6em; display: flex; flex-direction: column; gap: 1cqw; }
 .fields li::marker { color: var(--accent); font-weight: 700; }
+.side { display: flex; flex-direction: column; gap: 2cqw; }
+.with-media { display: grid; grid-template-columns: 1fr 1fr; gap: 3cqw; align-items: start; min-height: 0; flex: 1; }
+.picture { margin: 0; min-height: 0; }
+.picture img { display: block; max-width: 100%; max-height: 52cqh; object-fit: contain; }
+table.chart { border-collapse: collapse; font-size: calc(var(--pt) * var(--size-caption)); }
+table.chart caption { text-align: left; color: var(--muted); padding-bottom: 0.4cqw; }
+table.chart th, table.chart td { padding: 0.3cqw 1cqw; border-bottom: 1px solid var(--muted); text-align: right; }
+table.chart th[scope="row"] { text-align: left; }
 .source { position: absolute; left: 6cqw; right: 6cqw; bottom: 4cqw; margin: 0; color: var(--muted);
   font-size: calc(var(--pt) * var(--size-caption) * 0.85); }
 footer { position: absolute; left: 6cqw; right: 6cqw; bottom: 1.6cqw; display: flex; justify-content: space-between;
@@ -400,6 +470,9 @@ def deck_page(pkg, deck_path):
     deck.use(pkg)
     source = Path(deck_path)
     d = deck.validate(deck.read_source(source))
+    for n, s in enumerate(d["slides"], 1):
+        if s["picture"]:
+            s["picture"]["file"] = deck._picture_file(source.parent, s["picture"], f"slide {n}")
     head, css, dark = base_css(pkg)
     types = pkg.get("layouts.types")
     chapters = set(pkg.get("layouts.chapter", None) or ([types["chapter"]["name"]] if "chapter" in types else []))
@@ -418,10 +491,19 @@ def deck_page(pkg, deck_path):
 
 def write_deck(pkg, deck_path, out):
     """Write the deck page to `out`; returns the path."""
-    page = deck_page(pkg, deck_path)
+    return _write(deck_page(pkg, deck_path), out)
+
+
+def _write(page, out):
+    """Write the page to `out`; a path that cannot take a file is refused in one line."""
     out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page, encoding="utf-8")
+    if out.is_dir():
+        raise PackageError(f"{out} is a folder; give the path of the HTML file to write")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(page, encoding="utf-8")
+    except OSError as e:
+        raise PackageError(f"cannot write {out}: {e.strerror or e}") from None
     return out
 
 
@@ -505,7 +587,7 @@ def _type_html(pkg):
 
 
 def _wireframe(pkg, layout):
-    cx, cy = ((pkg.tokens.get("slide") or {}).get(k, v) for k, v in (("cx", 12192000), ("cy", 6858000)))
+    cx, cy = (_value(v) for v in slide_size(pkg))
     rects = []
     for ph in layout.get("placeholders") or []:
         try:
@@ -575,9 +657,16 @@ def _diagram_html(pkg):
             f'<h3>Accents</h3>\n<div class="accents">{accents}</div></section>')
 
 
+def _template_text(path, key):
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise PackageError(f"{MANIFEST}: signature.{key}: {path} is not UTF-8 text (byte {e.start})") from None
+
+
 def _signature_html(pkg):
     html_path, text_path, prefix = signature._section(pkg)
-    html_src, text_src = html_path.read_text(encoding="utf-8"), text_path.read_text(encoding="utf-8")
+    html_src, text_src = _template_text(html_path, "html"), _template_text(text_path, "text")
     fields = sorted(set(re.findall(r"\$\{(\w+)\}", html_src + text_src)))
     colors = [f for f in fields if f.startswith("color_")]
     people = [f for f in fields if not f.startswith("color_")]
@@ -613,8 +702,4 @@ def design_page(pkg):
 
 def write_design_system(pkg, out):
     """Write the design-system page to `out`; returns the path."""
-    page = design_page(pkg)
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(page, encoding="utf-8")
-    return out
+    return _write(design_page(pkg), out)

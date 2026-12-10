@@ -13,6 +13,7 @@ template's styles, below its style's size, or in a color outside the package's t
 import datetime
 import math
 import re
+from copy import copy
 from functools import partial
 from pathlib import Path
 
@@ -149,7 +150,31 @@ def _put(ws, row, col, value):
     return cell
 
 
-def _fill_sheet(ws, s):
+LAST_COLUMN = 16384  # XFD, the last column of a sheet
+DEFAULT_WIDTH = 8.43  # the width of a column nobody sized, in characters (a dimension needs a number)
+
+
+def _ground(wb):
+    """The style (a copy of its style array, valid in this workbook) the template's first sheet gives every column
+    (a dark flavor's whole-sheet ground), else None."""
+    for dim in wb.worksheets[0].column_dimensions.values():
+        if dim.min == 1 and dim.max == LAST_COLUMN and dim.has_style:
+            return copy(dim._style)  # a dimension takes no named style by name, so the array is what is carried
+
+
+def _lay_ground(ws, ground, used):
+    """Give the USED table columns and every column after them the GROUND style, so no empty cell shows the
+    application's white."""
+    from openpyxl.utils import get_column_letter as L
+    from openpyxl.worksheet.dimensions import ColumnDimension
+    for i in range(1, used + 1):
+        ws.column_dimensions[L(i)]._style = copy(ground)
+    rest = ColumnDimension(ws, index=L(used + 1), min=used + 1, max=LAST_COLUMN, width=DEFAULT_WIDTH)
+    rest._style = copy(ground)
+    ws.column_dimensions[L(used + 1)] = rest
+
+
+def _fill_sheet(ws, s, ground=None):
     from openpyxl.utils import get_column_letter as L
     row = 1
     for key in ("title", "subtitle", "info"):
@@ -184,6 +209,8 @@ def _fill_sheet(ws, s):
     if s["rows"]:
         ws.auto_filter.ref = f"A{head}:{L(len(cols))}{last}"
     ws.freeze_panes = f"A{head + 1}"
+    if ground:
+        _lay_ground(ws, ground, len(cols))
 
 
 def build_xlsx(sheet: Path, out: Path) -> None:
@@ -198,11 +225,12 @@ def build_xlsx(sheet: Path, out: Path) -> None:
     if missing:
         raise SheetError(f"styles.sheet names {missing}, which the sheet template does not hold")
     wb.template = False
+    ground = _ground(wb)
     for ws in list(wb.worksheets):
         wb.remove(ws)
     wb.defined_names.clear()
     for s in data["sheets"]:
-        _fill_sheet(wb.create_sheet(s["name"]), s)
+        _fill_sheet(wb.create_sheet(s["name"]), s, ground)
     wb.properties.title = data["title"]
     wb.properties.language = LANGUAGES[data["language"]]
     out.parent.mkdir(parents=True, exist_ok=True)

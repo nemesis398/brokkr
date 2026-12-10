@@ -42,7 +42,10 @@ their levels, a display number, code in the package's syntax colors, the source 
 footer, arrow keys and a slide counter, and the speaker notes behind the `n` key. A kit
 composition is drawn in the pptx, so the page shows its library render (the index's
 `renders_dir` and the entry's `render`) with the filled texts listed beside it. The page loads
-nothing: fonts from `paths.fonts` and pictures are data URLs. Colors, roles and fonts of the
+nothing: pictures are data URLs, and so are the fonts of `paths.fonts`, but only when the
+manifest has `artifact: {embed_fonts: true}`. Without it the page names the families in its font
+stack and embeds nothing, because a font's licence may not allow passing the file on. A slide's
+`picture:` is shown as a data URL and its `chart:` as a table of its data beside the render. Colors, roles and fonts of the
 package are CSS custom properties on `:root`; `paths.css`, a CSS file of the package, follows them
 and wins. The first line says the page is generated; change `deck.yaml` and write it again.
 `design-system` writes the package's design system the same way, as one page: the colors with name,
@@ -131,8 +134,9 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `paths.library_index`, `paths.pictograms_index` | the kit library index and the pictogram index |
 | `paths.kits_dir` | a directory, or a list of them, holding the kit decks (`KIT.pptx`) |
 | `paths.doc_template`, `paths.sheet_template` | optional: the docx and the xlsx or xltx template `doc` and `sheet` build on |
-| `paths.css` | optional: a CSS file the `deck artifact` and `design-system` pages take after their generated variables; it may not load anything (no `@import`, no `url()` but a data URL) |
+| `paths.css` | optional: a CSS file the `deck artifact` and `design-system` pages take after their generated variables; it may not load anything: no `@import`, no `url()` but a data URL, no `image-set()` or `src()`, no backslash at all (so no CSS escapes, even harmless ones), and no markup |
 | `paths.fonts` | optional: a font folder, or a list of them, that every builder call (`render`, `pdf`, the morph check) mounts read-only, so the PDF embeds the package's fonts instead of a fallback; a missing folder is refused by name when the builder runs |
+| `artifact.embed_fonts` | optional, `true` or `false` (default): whether `deck artifact` and `design-system` embed the fonts of `paths.fonts` in the page. Set it only for fonts whose licence lets you pass them on |
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |
 | `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
@@ -163,6 +167,36 @@ The person file is a YAML mapping of field to value, for example `name: Ada Exam
 `tests/fixtures/plain/` is a whole package built from python-pptx's default template;
 `build.py` writes its master, tokens, kits and library index, and `office.py` its doc and
 sheet templates from python-docx's and openpyxl's defaults.
+
+## The personal packages
+
+`packages/personal/` holds a second design package, two flavors of one design: `mocha/`
+(name `personal-mocha`, dark) and `latte/` (name `personal-latte`, light). Each is a whole
+package: master, a kit of 107 compositions with a render of each, doc and sheet templates,
+tokens, `design.yaml`, the fonts (JetBrains Mono, OFL), an art mark in the flavor's text
+color and a mail signature. A manifest holds one set of roles, so the two flavors are two
+packages built from one source, `tokens.json` beside `build.py`, which `sync.py` writes
+from ravnix.
+
+Decks take `personal-mocha`, documents and sheets take `personal-latte`, unless you name the
+other. Pass the folder as `--package packages/personal/mocha` or `--package packages/personal/latte`.
+
+`build.py` writes both flavors, byte for byte the same on every run:
+
+```sh
+python3 packages/personal/build.py [DEST] [--fonts DIR]
+python3 packages/personal/build.py [DEST] --renders
+```
+
+`DIR` is JetBrains Mono's truetype folder; without `--fonts` the build reads
+`JETBRAINS_MONO_DIR`. With Nix, `$(nix build --no-link --print-out-paths nixpkgs#jetbrains-mono)/share/fonts/truetype`
+is that folder. The build never fetches the fonts. It checks the fonts and the libraries
+first, writes each flavor beside the old one and swaps it in when it is whole, so a build that
+fails leaves the committed package as it was. `DEST` defaults to the folder of `build.py`.
+
+`--renders` draws one PNG per composition into `library/renders/` through `brokkr deck render`,
+so it needs podman, the Document Builder and `pdftoppm`. A build keeps the renders that are
+there and does not make them; run `--renders` after a build that changed a composition.
 
 ## Tests
 

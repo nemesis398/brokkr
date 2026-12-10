@@ -19,6 +19,11 @@ modes, where its master lives, where its decks are kept, and anything else this
 skill leaves to the package. Where they and this skill disagree, the package
 wins on its look and its house rules; this skill wins on how a deck is made.
 
+When the user asks for the personal design (`packages/personal/`), there are two
+packages: a deck takes `personal-mocha` (`--package packages/personal/mocha`), and
+a document or a sheet takes `personal-latte` (`--package packages/personal/latte`),
+unless the user names the other.
+
 Write the skill's questions and reports in the language of the conversation.
 Write the deck in the language of its audience, with the prose rules of that
 language.

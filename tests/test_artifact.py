@@ -5,6 +5,8 @@ import json
 import os
 import re
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -53,6 +55,13 @@ def png_bytes(color):
     buf = io.BytesIO()
     Image.new("RGB", (160, 90), color).save(buf, "PNG")
     return buf.getvalue()
+
+
+@pytest.fixture(autouse=True)
+def back_to_plain(plain):
+    """deck_page uses the package it is given from then on; every test after this one builds with plain."""
+    yield
+    deck.use(plain)
 
 
 @pytest.fixture
@@ -114,8 +123,9 @@ def test_one_self_contained_file_with_no_external_url(page):
 
 def test_one_section_per_slide_with_the_claim_as_title(page):
     assert page.count('<section class="slide') == len(DECK["slides"])
-    for s in DECK["slides"]:
-        assert f"<h1>" in page
+    for n, s in enumerate(DECK["slides"], 1):
+        section = re.search(rf'<section class="slide[^"]*" id="s{n}".*?</section>', page, re.S).group(0)
+        assert f"<h1>{artifact.esc(s['claim'])}</h1>" in section, n
     assert "<h1>Levels read in order.</h1>" in page
     assert re.search(r'<section class="slide[^"]*" id="s4"', page)
 
@@ -213,7 +223,11 @@ def test_a_package_css_file_follows_the_generated_variables(pkg_dir, tmp_path):
 
 
 @pytest.mark.parametrize("css", ["@import url(https://example.org/a.css);", "body { background: url(https://example.org/a.png); }",
-                                 "a { b: url(//example.org/x) }", "</style><script>x()</script>"])
+                                 "a { b: url(//example.org/x) }", "</style><script>x()</script>",
+                                 r"body { background: u\72l(https://example.org/a.png); }",
+                                 r'@\69mport "https://example.org/a.css";',
+                                 'body { background: image-set("https://example.org/a.png" 1x); }',
+                                 'body { background: -webkit-image-set("https://example.org/a.png" 1x); }'])
 def test_a_package_css_that_loads_something_or_breaks_out_is_refused(pkg_dir, tmp_path, css):
     (pkg_dir / "extra.css").write_text(css, encoding="utf-8")
     pkg = edit_manifest(pkg_dir, paths__css="extra.css")
@@ -231,7 +245,7 @@ def test_fonts_of_the_package_come_as_data_urls(pkg_dir, tmp_path):
     fonts = pkg_dir / "fonts"
     fonts.mkdir()
     (fonts / "Demo-Bold.ttf").write_bytes(b"\0\1\0\0 not a real font")
-    pkg = edit_manifest(pkg_dir, paths__fonts="fonts")
+    pkg = edit_manifest(pkg_dir, paths__fonts="fonts", artifact={"embed_fonts": True})
     html = artifact.deck_page(pkg, deck_file(tmp_path))
     face = re.search(r"@font-face\s*\{(.*?)\}", html, re.S).group(1)
     assert "data:font/ttf;base64," + base64.b64encode(b"\0\1\0\0 not a real font").decode() in face
@@ -247,9 +261,42 @@ def test_a_real_font_names_its_family_weight_and_style(pkg_dir, tmp_path):
     fonts = pkg_dir / "fonts"
     fonts.mkdir()
     shutil.copy(files[0], fonts / "x.ttf")
-    html = artifact.deck_page(edit_manifest(pkg_dir, paths__fonts="fonts"), deck_file(tmp_path))
+    html = artifact.deck_page(edit_manifest(pkg_dir, paths__fonts="fonts", artifact={"embed_fonts": True}), deck_file(tmp_path))
     face = re.search(r"@font-face\s*\{(.*?)\}", html, re.S).group(1)
     assert 'font-family: "JetBrains Mono"' in face and "font-weight: 700" in face and "font-style: italic" in face
+
+
+def test_fonts_are_embedded_only_when_the_package_opts_in(pkg_dir, tmp_path):
+    fonts = pkg_dir / "fonts"
+    fonts.mkdir()
+    (fonts / "Demo-Bold.ttf").write_bytes(b"\0\1\0\0 not a real font")
+    data = base64.b64encode(b"\0\1\0\0 not a real font").decode()
+    for extra in ({}, {"artifact": {"embed_fonts": False}}):  # a font licence may forbid passing the files on
+        pkg = edit_manifest(pkg_dir, paths__fonts="fonts", **extra)
+        for html in (artifact.deck_page(pkg, deck_file(tmp_path)), artifact.design_page(pkg)):
+            assert "@font-face" not in html and data not in html and "font/ttf" not in html
+            family = re.search(r"--font-body: ([^;]+);", html).group(1)
+            assert family.endswith("sans-serif")  # the families stand in the CSS font stack
+
+
+def test_an_opted_in_package_embeds_the_fonts_of_subfolders_too(pkg_dir, tmp_path):
+    (pkg_dir / "fonts" / "demo").mkdir(parents=True)
+    (pkg_dir / "fonts" / "demo" / "Demo-Regular.ttf").write_bytes(b"\0\1\0\0 nested")
+    html = artifact.deck_page(edit_manifest(pkg_dir, paths__fonts="fonts", artifact={"embed_fonts": True}),
+                              deck_file(tmp_path))
+    assert base64.b64encode(b"\0\1\0\0 nested").decode() in html  # the builder reads the subfolders as well
+
+
+@pytest.mark.parametrize("bad", ["yes", {"embed_fonts": "yes"}, {"embed_fonts": True, "fonts": "x"}, []])
+def test_an_artifact_section_that_is_malformed_is_refused_by_key(pkg_dir, bad):
+    with pytest.raises(PackageError, match="artifact"):
+        edit_manifest(pkg_dir, artifact=bad)
+
+
+@pytest.mark.parametrize("flavor", ["mocha", "latte"])
+def test_the_personal_packages_opt_in_to_embedded_fonts(flavor):
+    root = Path(__file__).resolve().parents[1] / "packages" / "personal" / flavor
+    assert load(root).get("artifact.embed_fonts") is True  # JetBrains Mono is OFL
 
 
 def test_without_fonts_the_css_font_stack_stands(page):
@@ -257,7 +304,7 @@ def test_without_fonts_the_css_font_stack_stands(page):
 
 
 def test_a_font_folder_that_is_missing_is_refused_by_name(pkg_dir, tmp_path):
-    pkg = edit_manifest(pkg_dir, paths__fonts="gone")
+    pkg = edit_manifest(pkg_dir, paths__fonts="gone", artifact={"embed_fonts": True})
     with pytest.raises(PackageError, match="gone"):
         artifact.deck_page(pkg, deck_file(tmp_path))
 
@@ -331,6 +378,8 @@ def test_every_layout_shows_with_the_slide_types_that_use_it(pkg_dir, system):
     tokens = load(pkg_dir).tokens
     for layout in tokens["layouts"]:
         assert f'id="layout-{artifact.slug(layout["name"])}"' in system, layout["name"]
+    cx, cy = (tokens["slide"][k] for k in ("cx", "cy"))
+    assert f'viewBox="0 0 {cx} {cy}"' in system  # whole EMU, no exponent
     block = re.search(r'<article class="layout" id="layout-title-only".*?</article>', system, re.S).group(0)
     assert "title-only" in block and "Three numbered cards" in block  # the type and a composition on this layout
 
@@ -370,7 +419,7 @@ def test_the_design_system_takes_the_package_css_and_fonts_too(pkg_dir):
     (pkg_dir / "extra.css").write_text(".swatch { outline: 1px solid #000; }\n", encoding="utf-8")
     (pkg_dir / "fonts").mkdir()
     (pkg_dir / "fonts" / "Demo-Regular.ttf").write_bytes(b"\0\1\0\0 x")
-    html = artifact.design_page(edit_manifest(pkg_dir, paths__css="extra.css", paths__fonts="fonts"))
+    html = artifact.design_page(edit_manifest(pkg_dir, paths__css="extra.css", paths__fonts="fonts", artifact={"embed_fonts": True}))
     assert "outline: 1px solid #000" in html and "@font-face" in html and external(html) == []
 
 
@@ -384,3 +433,126 @@ def test_cli_writes_the_design_system(pkg_dir, tmp_path, capsys):
 def test_the_design_system_page_is_the_same_every_time(pkg_dir):
     pkg = load(pkg_dir)
     assert artifact.design_page(pkg) == artifact.design_page(pkg)
+
+
+# --- review fixes: what a package cannot slip into a page -------------------------
+
+BREAKOUT = "#000;}</STYLE><IMG SRC=HTTPS://E.EXAMPLE/X>"
+
+
+def edit_tokens(root, change):
+    path = load(root).path("tokens")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    change(data)
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["mist", "signal"])  # a brand color only, and one a role names
+@pytest.mark.parametrize("bad", [BREAKOUT, "#12345", "#12345G", "red", 12])
+def test_a_brand_color_that_is_no_hex_is_refused_before_it_reaches_a_page(pkg_dir, tmp_path, name, bad):
+    edit_tokens(pkg_dir, lambda t: t["brand"]["colors"][name].update(hex=bad))
+    for make in (lambda: artifact.design_page(load(pkg_dir)), lambda: artifact.deck_page(load(pkg_dir), deck_file(tmp_path))):
+        with pytest.raises((PackageError, deck.DeckError), match=rf"brand\.colors\.{name}.*#RRGGBB"):
+            make()
+
+
+def test_cli_refuses_a_brand_color_breakout_in_one_line(pkg_dir, tmp_path):
+    edit_tokens(pkg_dir, lambda t: t["brand"]["colors"]["mist"].update(hex=BREAKOUT))
+    out = tmp_path / "ds.html"
+    with pytest.raises(SystemExit) as e:
+        main(["design-system", "--package", str(pkg_dir), str(out)])
+    assert "brand.colors.mist" in str(e.value) and "\n" not in str(e.value) and not out.exists()
+
+
+CHART = {"name": "Revenue", "categories": ["2024", "2025"],
+         "series": [{"name": "Sales & more", "values": [3, 5.5]}, {"name": "Costs", "values": [2, 4]}]}
+
+
+def slide_of(html, n):
+    return re.search(rf'<section class="slide[^"]*" id="s{n}".*?</section>', html, re.S).group(0)
+
+
+def test_a_picture_shows_as_a_data_url_of_its_file(pkg_dir, tmp_path):
+    (tmp_path / "pic.png").write_bytes(png_bytes("#00ff00"))
+    (tmp_path / "mark.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">'
+                                       '<rect width="10" height="10" fill="#123456"/></svg>', encoding="utf-8")
+    data = dict(DECK, slides=[{"type": "content", "claim": "A picture.", "elements": ["x"], "picture": "pic.png"},
+                              {"type": "content", "claim": "A mark.", "elements": ["y"],
+                               "picture": {"path": "mark.svg", "slot": 1}}])
+    html = artifact.deck_page(load(pkg_dir), deck_file(tmp_path, data))
+    png = "data:image/png;base64," + base64.b64encode(png_bytes("#00ff00")).decode()
+    assert png in slide_of(html, 1) and 'class="picture"' in slide_of(html, 1)
+    svg = "data:image/svg+xml;base64," + base64.b64encode((tmp_path / "mark.svg").read_bytes()).decode()
+    assert svg in slide_of(html, 2) and external(html) == []
+
+
+@pytest.mark.parametrize("name, body, match", [("gone.png", None, "not found"), ("pic.png", b"no png", "pic.png"),
+                                               ("pic.gif", b"GIF89a", "no PNG, JPEG or SVG")])
+def test_a_picture_the_build_would_refuse_is_refused_by_the_page_too(pkg_dir, tmp_path, name, body, match):
+    if body is not None:
+        (tmp_path / name).write_bytes(body)
+    data = dict(DECK, slides=[{"type": "content", "claim": "A picture.", "elements": ["x"], "picture": name}])
+    with pytest.raises(deck.DeckError, match=match):
+        artifact.deck_page(load(pkg_dir), deck_file(tmp_path, data))
+
+
+def test_a_chart_shows_its_data_as_a_table_beside_the_render(pkg_dir, tmp_path):
+    data = dict(DECK, slides=[{"type": "title-only", "claim": "The numbers.", "library": REF,
+                               "elements": ["Card one", "Card two", "Card three"], "chart": CHART}])
+    kit = slide_of(artifact.deck_page(load(pkg_dir), deck_file(tmp_path, data)), 1)
+    table = re.search(r'<table class="chart".*?</table>', kit, re.S).group(0)
+    assert 'class="render"' in kit and "Revenue" in table
+    assert re.search(r"<th[^>]*>Sales &amp; more</th>\s*<th[^>]*>Costs</th>", table)
+    assert re.search(r"<th[^>]*>2024</th>\s*<td>3</td>\s*<td>2</td>", table)
+    assert re.search(r"<th[^>]*>2025</th>\s*<td>5.5</td>\s*<td>4</td>", table)
+
+
+def cli_refusal(args):
+    """The one-line message the CLI exits with."""
+    with pytest.raises(SystemExit) as e:
+        main(args)
+    message = str(e.value)
+    assert message and "\n" not in message and "Traceback" not in message
+    return message
+
+
+def test_cli_refuses_a_signature_template_that_is_not_utf8_by_file_and_byte(pkg_dir, tmp_path):
+    (pkg_dir / "sig.html").write_bytes(b"<p>\xff${name}</p>")
+    (pkg_dir / "sig.txt").write_text("${name}\n", encoding="utf-8")
+    edit_manifest(pkg_dir, signature={"html": "sig.html", "text": "sig.txt"})
+    message = cli_refusal(["design-system", "--package", str(pkg_dir), str(tmp_path / "ds.html")])
+    assert "sig.html" in message and "UTF-8" in message and "byte 3" in message
+
+
+@pytest.mark.parametrize("change, key", [
+    (lambda t: t.setdefault("styles", {}).update(title="big"), "styles.title"),
+    (lambda t: t.setdefault("styles", {}).update(body={"1": "18pt"}), "styles.body.1"),
+    (lambda t: t.setdefault("styles", {}).update(body={"one": 18}), "styles.body.one"),
+    (lambda t: t.setdefault("styles", {}).update(title=True), "styles.title"),
+    (lambda t: t.update(type_scale={"slide": {"title": 30, "body": {"1": 18}, "caption": "small"}}),
+     "type_scale.slide.caption"),
+    (lambda t: t.update(slide={"cx": "wide", "cy": 6858000}), "slide.cx"),
+])
+def test_cli_refuses_a_tokens_size_that_is_no_number_by_key(pkg_dir, tmp_path, change, key):
+    edit_tokens(pkg_dir, change)
+    for args in (["design-system", "--package", str(pkg_dir), str(tmp_path / "ds.html")],
+                 ["deck", "artifact", "--package", str(pkg_dir), str(deck_file(tmp_path)), str(tmp_path / "d.html")]):
+        assert key in cli_refusal(args)
+
+
+@pytest.mark.parametrize("where", ["folder", "under-a-file"])
+def test_cli_refuses_an_output_path_it_cannot_write_in_one_line(pkg_dir, tmp_path, where):
+    (tmp_path / "file").write_text("x", encoding="utf-8")
+    out = tmp_path if where == "folder" else tmp_path / "file" / "ds.html"
+    src = deck_file(tmp_path)
+    for args in (["design-system", "--package", str(pkg_dir), str(out)],
+                 ["deck", "artifact", "--package", str(pkg_dir), str(src), str(out)]):
+        assert str(out) in cli_refusal(args)
+
+
+@pytest.mark.parametrize("flag", ["--package", "--image"])
+def test_morph_test_refuses_a_flag_without_its_value_in_one_line(tmp_path, flag):
+    r = subprocess.run([sys.executable, "-m", "brokkr.morph_test", "roundtrip", str(tmp_path), flag],
+                       cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60)
+    assert r.returncode != 0 and "Traceback" not in r.stderr
+    assert flag in r.stderr and len(r.stderr.strip().splitlines()) == 1

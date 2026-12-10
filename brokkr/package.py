@@ -52,6 +52,7 @@ SHEET_STYLES = ("title", "subtitle", "info", "head", "total", "total_label")
 SHEET_COLUMNS = ("text", "int", "number", "euro", "percent", "date")  # the column types of sheet.yaml
 LANGUAGE_KEYS = ("pronouns", "pronouns_any_case", "abbreviations", "ordinals")
 VARIABLE = re.compile(r"^\$(?:\{(\w+)\}|(\w+))(?=/|$)")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")  # a color as the tokens give it; anything else could leave a style or an XML attribute
 
 
 class PackageError(ValueError):
@@ -197,10 +198,17 @@ class Package:
         token = roles.get(name, name)
         colors = (self.tokens.get("brand") or {}).get("colors") or {}
         entry = colors.get(token)
-        if not isinstance(entry, dict) or not str(entry.get("hex", "")).startswith("#"):
+        if not isinstance(entry, dict) or "hex" not in entry:
             raise PackageError(f"{MANIFEST}: color {name!r} names the token color {token!r}, which the "
                                f"package's tokens (brand.colors) do not hold")
-        return entry["hex"][1:].upper()
+        return hex_color(entry["hex"], f"brand.colors.{token}.hex")[1:]
+
+
+def hex_color(value, where):
+    """'#RRGGBB' (upper case) from the tokens' `where`, refused by key when it is anything else."""
+    if not isinstance(value, str) or not HEX.fullmatch(value):
+        raise PackageError(f"{MANIFEST}: paths.tokens: {where} is a color like #RRGGBB, not {value!r}")
+    return value.upper()
 
 
 def _check(pkg):
@@ -223,6 +231,11 @@ def _check(pkg):
     fonts = pkg.get("paths.fonts", None)
     if fonts is not None and not (_is_name(fonts) or isinstance(fonts, list) and all(_is_name(f) for f in fonts)):
         raise PackageError(f"{MANIFEST}: paths.fonts is a font folder or a list of them, not {fonts!r}")
+    art = pkg.get("artifact", None)
+    if art is not None and not (isinstance(art, dict) and not set(art) - {"embed_fonts"}
+                                and isinstance(art.get("embed_fonts", False), bool)):
+        raise PackageError(f"{MANIFEST}: artifact is a mapping whose one key, embed_fonts, is true or false "
+                           f"(true only when the fonts' licence lets them be passed on), not {art!r}")
     if not _is_name(pkg.get("code.font")):
         raise PackageError(f"{MANIFEST}: code.font is a font name, not {pkg.get('code.font')!r}")
     for key in NUMBERS:
