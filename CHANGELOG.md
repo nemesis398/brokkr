@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0
+## 0.1.0 - 2026-12-10
 
 - The design package: `design.yaml` names every path, layout, color role, size, style
   and house rule; a missing key or file is refused by name.
