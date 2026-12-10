@@ -135,6 +135,29 @@ def test_the_title_layouts_set_the_script_line_in_the_display_font(pkg):
 def test_the_code_font_falls_back_to_the_body_font_and_no_char_em(pkg):
     assert pkg.get("code.font") == "DejaVu Serif"
     assert pkg.get("sizes.char_em", None) is None  # proportional: the fit check measures, it does not count
+    assert pkg.get("code.em", None) is None  # nor is the serif's code sized as fixed-width type
+
+
+@flavors
+def test_proportional_code_is_measured_not_counted(pkg):
+    narrow, wide = deck._code_size(["iiiiiiiiii"], 20), deck._code_size(["MMMMMMMMMM"], 20)
+    assert narrow[0] < wide[0] and narrow[1] == wide[1]
+
+
+def test_a_code_font_needs_its_em_width():
+    spec = serif.spec()
+    spec.fonts.code = "Some Mono"
+    with pytest.raises(ValueError, match="code_em"):
+        spec.check()
+    spec.fonts.code_em = 0.6
+    spec.check()
+    assert "  em: 0.6\n" in builder.default_design(spec, spec.flavors[0])
+
+
+def test_a_fixed_width_body_gives_the_code_its_char_em():
+    spec = serif.spec()
+    spec.char_em = 0.6
+    assert "  em: 0.6\n" in builder.default_design(spec, spec.flavors[0])
 
 
 @flavors

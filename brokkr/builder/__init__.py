@@ -69,12 +69,15 @@ class Fonts:
     heading     the theme's major font: slide titles, doc title and headings, the sheet theme's major font
     body        the theme's minor font: body text, bullets, cells
     display     optional: the script line (the subtitle of the Title, Title Band and Title Accent layouts)
-    code        optional: design.yaml's code font; None falls back to the body font
+    code        optional: design.yaml's code font, which needs code_em; None falls back to the body font
     files       paths of the font files copied into fonts/ (every family the package names)
     license     the path of the fonts' license, copied to fonts/<license_name>, or None; the default design.yaml
                 embeds the fonts in an artifact only when the package carries a license
     license_name   the license's name in fonts/, default OFL.txt
-    code_em     the em width design.yaml's code.em gives (0.6 for fixed-width type)
+    code_em     the em width of every glyph of the code font (0.6 for most fixed-width type), design.yaml's
+                code.em. Required with a code font. Without one the code is set in the body font and takes the
+                spec's char_em when the body is fixed-width; a proportional body gets no code.em, so a code box
+                is measured like any text, not counted as fixed-width type
     """
     heading: str
     body: str
@@ -83,7 +86,7 @@ class Fonts:
     files: tuple = ()
     license: Optional[Path] = None
     license_name: str = "OFL.txt"
-    code_em: float = 0.6
+    code_em: Optional[float] = None
 
     @property
     def code_font(self):
@@ -162,6 +165,8 @@ class Spec:
                 missing = [k for k in DESIGN_ROLES if k not in fl.roles]
                 if missing:
                     raise ValueError(f"{self.name}-{fl.name}: the default design.yaml needs the roles {missing}")
+        if self.fonts.code is not None and self.fonts.code_em is None:
+            raise ValueError(f"{self.name}: the code font {self.fonts.code!r} needs its em width, fonts.code_em")
         for n in (1, 2):
             if n not in self.scale.body:
                 raise ValueError(f"{self.name}: the type scale needs body sizes for levels 1 and 2")
@@ -209,6 +214,8 @@ def default_design(spec, flavor):
     r = flavor.roles
     s = spec.scale
     char_em = f"  char_em: {spec.char_em}\n" if spec.char_em is not None else ""
+    code_em = spec.fonts.code_em if spec.fonts.code is not None else spec.char_em
+    code_em = f"  em: {code_em}\n" if code_em is not None else ""
     return (
         f"# The {spec.name} design package, {flavor.name} flavor. Written by brokkr.builder from the package's spec.\n"
         f"name: {spec.name}-{flavor.name}\n"
@@ -220,7 +227,7 @@ def default_design(spec, flavor):
         + "roles:\n" + "".join(f"  {k}: {r[k]}\n" for k in DESIGN_ROLES)
         + f"sizes:\n  strip_pt: {s.caption:g}\n  strip_muted_pct: 85\n  display_number_pt: {s.display:g}\n"
         "  bullet_scale: 1.6\n  cap_height: 0.73\n  top_margin: 400000\n" + char_em
-        + f"code:\n  font: {spec.fonts.code_font}\n  em: {spec.fonts.code_em}\n  ground: {r.get('panel', r['ground'])}\n"
+        + f"code:\n  font: {spec.fonts.code_font}\n{code_em}  ground: {r.get('panel', r['ground'])}\n"
         f"  text: {r['ink']}\n  key: {r['accent_soft']}\n  syntax:\n    Keyword: {r['accent']}\n"
         f"    Comment: {r.get('muted', r['ink'])}\n"
         "styles:\n  footer: \"{title}\"\n  doc:\n    title: Title\n    subtitle: Subtitle\n"

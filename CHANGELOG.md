@@ -10,6 +10,10 @@
   its `Flavor`s, each with its theme colors by place and its page colors by role) and calls
   `builder.build(spec, dest)`. `packages/personal/build.py` is now such a caller, and its output is
   byte-identical. The test fixture `tests/fixtures/serif/` is a second one, in a proportional serif.
+- The manifest's `code.em` is optional: a package gives it for fixed-width code type, and without it
+  `deck` measures a code box like any text instead of counting its characters. The builder writes it
+  from `Fonts.code_em`, which a code font requires, or from `char_em` when the code falls back to a
+  fixed-width body font; a proportional body font gets none.
 
 ## 0.3.0 - 2026-12-10
 
