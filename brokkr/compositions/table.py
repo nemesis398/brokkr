@@ -15,14 +15,14 @@ PITCH = LINE + GAPPT
 TOP = 1900000
 TEXT_Y = TOP + 120000  # the text boxes start a little below the highlight's bar
 INSET = 45720  # the top inset of a text box
-SIZES = {3: (2000, 1600), 5: (1600, 1400)}  # heading and row size by the number of columns
+SIZES = {3: (1, 3), 5: (3, None)}  # heading and row body level by the number of columns (None: caption)
 
 
 def table(columns, highlight):
     def draw(slide, ctx):
         i, M = ctx.ids, ctx.M
         colw = ctx.CW // columns
-        head_pt, row_pt = SIZES[columns]
+        head_pt, row_pt = (ctx.BODY[n] if n else ctx.CAPTION_PT for n in SIZES[columns])
         base = TEXT_Y + INSET + HEAD * PT  # the foot of the heading line
         first_row = base + GAPPT * PT
         bottom = first_row + ((ROWS - 1) * PITCH + LINE) * PT + 12 * PT  # the line under the last row

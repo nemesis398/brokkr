@@ -5,7 +5,7 @@ Every step is one text shape (its name at 16 or 20 pt, its detail at 14 pt), so 
 elements. A step of 8 would need an eighth element and stays out of the kit.
 """
 
-FIELD_PT = {3: 2000, 4: 2000, 5: 1600, 6: 1600, 7: 2000}  # the step name's size by count
+FIELD_LEVEL = {3: 1, 4: 1, 5: 3, 6: 3, 7: 1}  # the step name's body level by count
 HEADINGS = {3: "Three steps from start to result", 4: "Four steps from start to result",
             5: "Five steps from start to result", 6: "Six steps from start to result",
             7: "Seven steps in two rows"}
@@ -28,7 +28,7 @@ def line(ctx, name, start, end, color="tx2", width=28575, arrow=True):
 
 
 def step_text(ctx, name, box, k, n, algn=None, anchor=None):
-    return ctx.text(ctx.ids(), name, box, [(f"[Step {k + 1}]", FIELD_PT[n], True),
+    return ctx.text(ctx.ids(), name, box, [(f"[Step {k + 1}]", ctx.BODY[FIELD_LEVEL[n]], True),
                                            ("[What happens]", ctx.CAPTION_PT, False, "tx2")],
                     algn=algn, anchor=anchor, ppr=ctx.SPACED)
 
@@ -44,7 +44,7 @@ def chevrons(n):
             x = M + k * pitch
             out.append(ctx.group(ctx.ids(), f"Step {k + 1}", [
                 ctx.rect(ctx.ids(), f"Chevron {k + 1}", (x, 2250000, cw, h), fill="accent1",
-                         geom="homePlate" if k == 0 else "chevron", paras=[(str(k + 1), 2000, True, "bg1")],
+                         geom="homePlate" if k == 0 else "chevron", paras=[(str(k + 1), ctx.BODY[1], True, "bg1")],
                          algn="ctr", anchor="ctr"),
                 step_text(ctx, f"Step text {k + 1}", (x, 3350000, pitch - 120000, 2000000), k, n)]))
         ctx.add(slide, "".join(out) + ctx.note())

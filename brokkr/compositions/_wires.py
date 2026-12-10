@@ -21,11 +21,11 @@ def line(sid, name, start, end, color="tx2", arrow=False):
             f'<a:ln w="{LINE}"><a:solidFill><a:schemeClr val="{color}"/></a:solidFill>{head}</a:ln></p:spPr></p:cxnSp>')
 
 
-def titled(label, detail, ink="tx1", size=2000, detail_size=None):
-    """The paragraphs of a node: a bold first line and, when there is one, its detail."""
-    paras = [(label, size, True, ink)]
+def titled(ctx, label, detail, ink="tx1", size=None, detail_size=None):
+    """The paragraphs of a node: a bold first line (body size) and, when there is one, its detail (caption size)."""
+    paras = [(label, size or ctx.BODY[1], True, ink)]
     if detail:
-        paras.append((detail, detail_size or 1400, False, ink))
+        paras.append((detail, detail_size or ctx.CAPTION_PT, False, ink))
     return paras
 
 

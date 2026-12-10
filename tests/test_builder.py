@@ -198,6 +198,25 @@ def test_text_and_accent_read_on_the_grounds(pkg, request):
     assert contrast(p["text"], p["ground"]) >= 7 and contrast(p["muted"], p["ground"]) >= 4.5
 
 
+def test_every_kit_size_comes_from_the_scale(tmp_path):
+    """A scale other than the default: every run in the kit takes one of its sizes, none below its caption."""
+    scale = builder.TypeScale(title=40, body={1: 26, 2: 23, 3: 21}, caption=19, display=80, quote=32, number=30)
+    spec = serif.spec(SERIF_DIR)
+    spec.scale = scale
+    root = builder.build_flavor(tmp_path / "paper", spec, "paper")
+    allowed = {scale.hp(v) for v in (scale.title, scale.caption, scale.display, scale.quote, scale.number,
+                                     *scale.body.values())}
+    found = {}
+    with zipfile.ZipFile(root / "kits" / "serif.pptx") as z:
+        for name in z.namelist():
+            if re.fullmatch(r"ppt/(slides/slide\d+|charts/chart\d+)\.xml", name):
+                for sz in re.findall(r'\bsz="(\d+)"', z.read(name).decode()):
+                    found.setdefault(int(sz), set()).add(name)
+    assert found
+    stray = {sz: sorted(names)[:3] for sz, names in found.items() if sz not in allowed or sz < scale.hp(scale.caption)}
+    assert not stray, stray
+
+
 def test_a_rebuild_gives_the_same_files(built, tmp_path):
     again = serif.build(tmp_path, SERIF_DIR)
     for flavor in FLAVORS:

@@ -24,7 +24,7 @@ def para(text, size, bold=False, color="tx1", ppr="", algn=None):
 
 def tbox(ctx, name, box, paras, anchor=None):
     """A text box (ctx.text's frame) holding these paragraphs, built with para()."""
-    xml = ctx.text(ctx.ids(), name, box, [("x", 1400)], anchor=anchor)
+    xml = ctx.text(ctx.ids(), name, box, [("x", ctx.CAPTION_PT)], anchor=anchor)
     return re.sub(r"(<a:lstStyle/>).*(</p:txBody>)", lambda m: m.group(1) + "".join(paras) + m.group(2), xml, flags=re.S)
 
 

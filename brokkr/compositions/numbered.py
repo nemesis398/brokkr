@@ -10,9 +10,9 @@ from . import _textkit as tk
 WORDS = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 7: "Seven", 8: "Eight"}
 TOP, BOTTOM, GAP = 1900000, 5650000, 200000
 GRID = {2: (2, 1), 3: (3, 1), 4: (2, 2), 5: (3, 2), 6: (3, 2), 7: (4, 2)}  # columns, rows
-CARD_PT = {2: 2000, 3: 2000, 4: 1800, 5: 1800, 6: 1800, 7: 1600}  # the text size of a card, by count
-ROW_PT = {2: 2000, 3: 2000, 4: 2000, 5: 1800, 6: 1800, 7: 1600}
-CIRCLE_PT = {2: 2000, 3: 2000, 4: 2000, 5: 1800, 6: 1600}
+CARD_LEVEL = {2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 3}  # the body level of a card's text, by count
+ROW_LEVEL = {2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3}
+CIRCLE_LEVEL = {2: 1, 3: 1, 4: 1, 5: 2, 6: 3}
 FOUR = 4  # lines in a panel of the eight-point compositions
 PITCH, LINE = 56, 20  # pt between the lines of such a panel, and the height of a line; the heading is 28 pt
 
@@ -27,7 +27,7 @@ def cards(n):
         cols, rows = GRID[n]
         cw = (ctx.CW - (cols - 1) * GAP) // cols
         ch = 3000000 if rows == 1 else (BOTTOM - TOP - GAP) // 2
-        big = CARD_PT[n]
+        big = ctx.BODY[CARD_LEVEL[n]]
         for k in range(n):
             x, y = M + (k % cols) * (cw + GAP), TOP + (k // cols) * (ch + GAP)
             out.append(ctx.group(i(), f"Card {k + 1}", [
@@ -53,10 +53,10 @@ def rows(n):
             y = TOP + k * pitch
             out.append(ctx.group(i(), f"Row {k + 1}", [
                 ctx.rect(i(), "Rule", (M, y, ctx.CW, 9525), fill="bg2"),
-                ctx.text(i(), f"Number {k + 1}", (M, y, 1000000, pitch), [(f"0{k + 1}", 2800, True, "accent1")],
+                ctx.text(i(), f"Number {k + 1}", (M, y, 1000000, pitch), [(f"0{k + 1}", ctx.NUMBER_PT, True, "accent1")],
                          anchor="ctr"),
                 tk.tbox(ctx, f"Row text {k + 1}", (M + 1100000, y, ctx.CW - 1100000, pitch),
-                        [tk.para(f"[Point {k + 1}]", ROW_PT[n], False, "tx1", tk.spacing(after=2)),
+                        [tk.para(f"[Point {k + 1}]", ctx.BODY[ROW_LEVEL[n]], False, "tx1", tk.spacing(after=2)),
                          tk.para("[What it means]", CAP, False, "tx2")], anchor="ctr")]))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw
@@ -71,9 +71,9 @@ def circles(n):
             cx = M + k * cw + cw // 2
             out.append(ctx.group(i(), f"Point {k + 1}", [
                 ctx.rect(i(), f"Marker {k + 1}", (cx - 250000, 2150000, 500000, 500000), fill="accent1",
-                         geom="ellipse", paras=[(str(k + 1), 2000, True, "bg1")], algn="ctr", anchor="ctr"),
+                         geom="ellipse", paras=[(str(k + 1), ctx.BODY[1], True, "bg1")], algn="ctr", anchor="ctr"),
                 tk.tbox(ctx, f"Point text {k + 1}", (cx - cw // 2 + 60000, 2950000, cw - 120000, 2600000),
-                        [tk.para(f"[Point {k + 1}]", CIRCLE_PT[n], False, "tx1", tk.spacing(after=4), "ctr"),
+                        [tk.para(f"[Point {k + 1}]", ctx.BODY[CIRCLE_LEVEL[n]], False, "tx1", tk.spacing(after=4), "ctr"),
                          tk.para("[What it means]", CAP, False, "tx2", "", "ctr")])]))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw
@@ -104,11 +104,11 @@ def _panels_of_four(slide, ctx, cards):
                                       geom="ellipse", paras=[(str(n), CAP, True, "bg1")], algn="ctr", anchor="ctr"))
             else:
                 parts.append(ctx.text(i(), f"Number {n}", (x, mid - 250000, 800000, 500000),
-                                      [(f"0{n}", 2800, True, "accent1")], anchor="ctr"))
+                                      [(f"0{n}", ctx.NUMBER_PT, True, "accent1")], anchor="ctr"))
         left = 800000 if cards else 900000
-        lines = [tk.para(f"[Points {c * FOUR + 1} to {c * FOUR + FOUR}]", 2000, True, "tx1",
+        lines = [tk.para(f"[Points {c * FOUR + 1} to {c * FOUR + FOUR}]", ctx.BODY[1], True, "tx1",
                          tk.spacing(line=28))]
-        lines += [tk.para(f"[Point {c * FOUR + k + 1}]", 1600, False, "tx1",
+        lines += [tk.para(f"[Point {c * FOUR + k + 1}]", ctx.BODY[3], False, "tx1",
                           tk.spacing(line=LINE, before=PITCH - LINE)) for k in range(FOUR)]
         parts.append(tk.tbox(ctx, f"Panel text {c + 1}", (x + left - 91440, text_y, cw - left - 100000, 3300000), lines))
         out.append(ctx.group(i(), f"Panel {c + 1}", parts))

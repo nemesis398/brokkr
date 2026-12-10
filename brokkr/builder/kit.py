@@ -29,7 +29,8 @@ class Ctx:
                      drawing names scheme colors instead, so one drawing serves every flavor)
     fonts            the spec's Fonts: heading, body, display (or None), code (falls back to body)
     W, H, M, CW      the slide, the side margin and the width between the margins, in EMU
-    TITLE_PT, CAPTION_PT, DISPLAY_PT, QUOTE_PT, BODY    the type scale in hundredths of a point (BODY by level)
+    TITLE_PT, CAPTION_PT, DISPLAY_PT, QUOTE_PT, NUMBER_PT, BODY    the type scale in hundredths of a point; BODY
+                     by level 1 to 3, a level the scale does not give taking the caption
     SPACED           an a:spcAft paragraph property, 4 pt, for the ppr of a shape that holds several paragraphs
     ids()            the next free shape id on the slide being drawn (build_kit resets it for each slide)
     rect(sid, name, box, fill=, geom=, line=, paras=, txbox=, algn=, ppr=, anchor=, nowrap=)   shape XML; box is
@@ -47,9 +48,9 @@ class Ctx:
         self.spec, self.flavor, self.dark, self.palette = spec, fl.name, fl.dark, dict(fl.palette)
         self.fonts = spec.fonts
         self.W, self.H, self.M, self.CW = W, H, M, CW
-        self.TITLE_PT, self.CAPTION_PT, self.DISPLAY_PT, self.QUOTE_PT = (
-            s.hp(s.title), s.hp(s.caption), s.hp(s.display), s.hp(s.quote))
-        self.BODY = {k: s.hp(v) for k, v in s.body.items()}
+        self.TITLE_PT, self.CAPTION_PT, self.DISPLAY_PT, self.QUOTE_PT, self.NUMBER_PT = (
+            s.hp(s.title), s.hp(s.caption), s.hp(s.display), s.hp(s.quote), s.hp(s.number))
+        self.BODY = {level: self.CAPTION_PT for level in (1, 2, 3)} | {k: s.hp(v) for k, v in s.body.items()}
         self.SPACED = SPACED
         self.ids = Ids()
         self.rect, self.text, self.group = rect, text, group
