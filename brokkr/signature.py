@@ -42,8 +42,10 @@ def _section(pkg):
             raise PackageError(f"{MANIFEST}: signature.{key} not found at {path}")
         paths.append(path)
     prefix = sec.get("logo_url_prefix")
-    if prefix is not None and not (isinstance(prefix, str) and prefix.startswith("https://")):
-        raise PackageError(f"{MANIFEST}: signature.logo_url_prefix is an https:// address, not {prefix!r}")
+    if prefix is not None and not (isinstance(prefix, str) and prefix.startswith("https://")
+                                            and prefix.endswith("/")):
+        raise PackageError(f"{MANIFEST}: signature.logo_url_prefix is an https:// address ending in /, "
+                           f"not {prefix!r}")
     return paths[0], paths[1], prefix
 
 
@@ -62,6 +64,8 @@ def _colors(pkg):
 def _person(path):
     try:
         data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except UnicodeDecodeError as e:
+        raise SignatureError(f"{path}: not UTF-8 text (byte {e.start})") from None
     except yaml.YAMLError as e:
         raise SignatureError(f"{path}: not valid YAML: {yaml_problem(e)}") from None
     if not isinstance(data, dict):
@@ -179,8 +183,14 @@ def check_html(html, text, person, ground, prefix=None):
     for el in root.iter():
         if not isinstance(el.tag, str):
             continue
-        if el.get("src") is not None and not allowed_url(el.get("src").strip()):
-            problems.append(f"src {el.get('src')!r} is outside logo_url_prefix")
+        for attr in ("src", "background"):
+            if el.get(attr) is not None and not allowed_url(el.get(attr).strip()):
+                problems.append(f"{attr} {el.get(attr)!r} is outside logo_url_prefix")
+        if el.get("srcset") is not None:
+            for candidate in el.get("srcset").split(","):
+                u = candidate.strip().split(None, 1)[0] if candidate.strip() else ""
+                if not allowed_url(u):
+                    problems.append(f"srcset {u!r} is outside logo_url_prefix")
         href = el.get("href")
         if href is not None and not (href.strip().lower().startswith(LINK_SCHEMES) or allowed_url(href.strip())):
             problems.append(f"href {href!r} is not mailto:, tel:, https: or under logo_url_prefix")
@@ -202,7 +212,8 @@ def check_html(html, text, person, ground, prefix=None):
         if not isinstance(el.tag, str) or el.tag in ("style", "script"):
             continue
         own = (el.text or "").strip() or any((c.tail or "").strip() for c in el)
-        color = _declarations(el.get("style")).get("color")
+        # the color the text shows: the nearest declared one, on the element or above it
+        color = next((c for c in (_declarations(a.get("style")).get("color") for a in [el, *el.iterancestors()]) if c), None)
         if not (own and color):
             continue
         fg = _rgb(color)

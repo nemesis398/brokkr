@@ -157,3 +157,42 @@ def test_cli(pkg_dir, tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         main(["signature", "--package", str(pkg_dir), str(person(tmp_path, name="")), str(out)])
     assert "name" in str(e.value)
+
+
+def test_person_file_that_is_not_utf8_is_one_line(pkg_dir, tmp_path, capsys):
+    setup(pkg_dir)
+    bad = tmp_path / "bad.yaml"
+    bad.write_bytes(b"name: Ada \xe9\n")
+    with pytest.raises(signature.SignatureError, match=r"bad\.yaml.*UTF-8.*byte 10"):
+        signature.build(load(pkg_dir), bad, tmp_path / "out")
+    with pytest.raises(SystemExit) as e:
+        main(["signature", "--package", str(pkg_dir), str(bad), str(tmp_path / "out")])
+    assert "bad.yaml" in str(e.value) and "\n" not in str(e.value).strip()
+
+
+def test_inherited_color_is_checked(pkg_dir, tmp_path):
+    head = "<style>@media (prefers-color-scheme: dark) { p { color: #fff } }</style>"
+    body = lambda tag: (f'<html><head>{head}</head><body>{tag}</body></html>')
+    words = "${name} ${role} ${company} ${mail} ${web}"
+    msg = fails(pkg_dir, tmp_path, "contrast", html=body(f'<table><tr><td style="color:#333333"><p>{words}</p></td></tr></table>'))
+    assert "\n" not in msg.strip()
+    # the nearest declared color wins, and the nearest declared background
+    build(pkg_dir, tmp_path, html=body(f'<div style="color:#333333"><p style="color:#ffffff">{words}</p></div>'))
+    build(pkg_dir, tmp_path, html=body(f'<div style="color:#333333; background-color:#ffffff"><p>{words}</p></div>'))
+    fails(pkg_dir, tmp_path, "contrast", html=body(f'<div style="color:#ffffff; background-color:#ffffff"><p>{words}</p></div>'))
+
+
+def test_logo_url_prefix_ends_in_a_slash(pkg_dir, tmp_path):
+    section = {"html": "sig.html", "text": "sig.txt", "logo_url_prefix": "https://assets.example.org"}
+    with pytest.raises(PackageError, match=r"logo_url_prefix.*/"):
+        signature.build(setup(pkg_dir, section=section), person(tmp_path), tmp_path / "out")
+
+
+def test_srcset_and_background_attributes_are_held_to_the_prefix(pkg_dir, tmp_path):
+    ok = "https://assets.example.org/logo.png"
+    off = "https://cdn.example.net/logo.png"
+    img = lambda attr: HTML.replace("</td></tr>", f"<img {attr} alt=\"\"></td></tr>", 1)
+    build(pkg_dir, tmp_path, html=img(f'srcset="{ok} 1x, {ok} 2x"'))
+    fails(pkg_dir, tmp_path, "srcset", html=img(f'srcset="{ok} 1x, {off} 2x"'))
+    fails(pkg_dir, tmp_path, "background", html=HTML.replace("<td>", f'<td background="{off}">', 1))
+    build(pkg_dir, tmp_path, html=HTML.replace("<td>", f'<td background="{ok}">', 1))
