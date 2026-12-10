@@ -1,5 +1,6 @@
 """The package's font folders (paths.fonts), mounted into every Document Builder call."""
 import os
+import shlex
 import shutil
 import stat
 import subprocess
@@ -52,7 +53,7 @@ def podman(tmp_path, monkeypatch):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "podman"
-    script.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_ARGS"\n'
+    script.write_text('#!/bin/sh\nprintf "%s\\0" "$@" > "$FAKE_ARGS"\n'
                       'for a in "$@"; do case "$a" in *:/work:Z) d="${a%%:/work:Z}";; esac; done\n'
                       '[ -n "$FAKE_PDF" ] && cp "$FAKE_PDF" "$d/out.pdf"\nexit 0\n')
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
@@ -67,18 +68,35 @@ def podman(tmp_path, monkeypatch):
             monkeypatch.setenv("FAKE_PDF", str(tmp_path / "fake.pdf"))
             return None
         f = tmp_path / "args.txt"
-        return f.read_text().splitlines() if f.exists() else None
+        return f.read_text().split("\0")[:-1] if f.exists() else None  # NUL-separated: the x2t script has lines
     return args
 
 
-def assert_fonts_mounted(args, dirs):
-    """Each folder mounted read-only at /fonts/<n> and handed to docbuilder with --fonts-dir, before the script."""
+DOCBUILDER = "/opt/onlyoffice/documentbuilder/docbuilder"
+CACHE = "--all-fonts-path=/work/cache/AllFonts.js"
+
+
+def docbuilder_call(args):
+    """The arguments docbuilder gets: straight from podman (the morph probe), or from the docbuilder line of
+    the `sh -c` script that builds the font cache before x2t converts (render and pdf)."""
+    if DOCBUILDER in args:
+        return args[args.index(DOCBUILDER) + 1:]
+    assert args[-3:-1] == ["sh", "-c"]
+    return next(shlex.split(line) for line in args[-1].splitlines() if line.startswith(DOCBUILDER))[1:]
+
+
+def assert_fonts_mounted(args, dirs, probe=False):
+    """Each folder mounted read-only at /fonts/<n> and handed to docbuilder with --fonts-dir, before the script;
+    the x2t path also hands it the cache to write, the morph probe does not."""
     for n, d in enumerate(dirs):
         i = args.index(f"{d}:/fonts/{n}:ro,z")
         assert args[i - 1] == "-v"
-    exe = args.index("/opt/onlyoffice/documentbuilder/docbuilder")
-    assert args[exe + 1:] == [f"--fonts-dir=/fonts/{n}" for n in range(len(dirs))] + ["/work/run.docbuilder"]
-    assert not any("all-fonts-path" in a for a in args)
+    fonts_dirs = [f"--fonts-dir=/fonts/{n}" for n in range(len(dirs))]
+    if probe:
+        assert docbuilder_call(args) == fonts_dirs + ["/work/run.docbuilder"]
+        assert not any("all-fonts-path" in a for a in args)
+    else:
+        assert docbuilder_call(args) == [CACHE] + fonts_dirs + ["/work/fonts.docbuilder"]
     assert "--network=none" in args
 
 
@@ -166,8 +184,8 @@ def test_without_fonts_nothing_is_mounted(plain, tmp_path, monkeypatch, podman, 
     podman(PAGES[tool])
     assert main([tool, "pdf", "--package", str(plain.root), str(src), str(tmp_path / "x.pdf")]) == 0
     args = podman()
-    assert not any("/fonts" in a for a in args)
-    assert args[args.index("/opt/onlyoffice/documentbuilder/docbuilder") + 1:] == ["/work/run.docbuilder"]
+    assert not any(":/fonts/" in a for a in args)
+    assert docbuilder_call(args) == [CACHE, "/work/fonts.docbuilder"]
 
 
 @pytest.mark.parametrize("tool", SOURCES)
@@ -185,7 +203,7 @@ def test_a_missing_font_folder_stops_the_pdf_before_the_builder_runs(plain, tmp_
 def test_the_morph_round_trip_mounts_the_font_folders(tmp_path, podman):
     dirs = folders(tmp_path, "a", "b")
     morph_test.roundtrip(tmp_path / "work", fonts=dirs)
-    assert_fonts_mounted(podman(), dirs)
+    assert_fonts_mounted(podman(), dirs, probe=True)
 
 
 def test_the_morph_round_trip_takes_the_fonts_of_a_package(plain, tmp_path, monkeypatch, podman):
@@ -194,7 +212,7 @@ def test_the_morph_round_trip_takes_the_fonts_of_a_package(plain, tmp_path, monk
     r = subprocess.run([sys.executable, "-m", "brokkr.morph_test", "roundtrip", str(tmp_path / "work"),
                         "--package", str(root)], cwd=ROOT, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert_fonts_mounted(podman(), dirs)
+    assert_fonts_mounted(podman(), dirs, probe=True)
 
 
 PDFFONTS = """name                                 type              encoding         emb sub uni object ID
@@ -233,9 +251,10 @@ def a_regular_face(folder):
     return names[0][0]
 
 
-@pytest.mark.skipif(not (shutil.which("podman") and shutil.which("pdffonts") and morph_test.BUILDER_DIR.exists()
+@pytest.mark.skipif(not (shutil.which("podman") and shutil.which("pdffonts") and shutil.which("pdftotext")
+                         and morph_test.BUILDER_DIR.exists()
                          and FONT_DIR and Path(FONT_DIR).is_dir()),
-                    reason="needs podman, pdffonts, the Document Builder (BROKKR_BUILDER_DIR) and an OFL font "
+                    reason="needs podman, pdffonts, pdftotext, the Document Builder (BROKKR_BUILDER_DIR) and an OFL font "
                            "folder (BROKKR_TEST_FONT_DIR)")
 def test_the_real_builder_embeds_a_font_from_the_package(plain, tmp_path, monkeypatch):
     from pptx import Presentation
@@ -257,5 +276,8 @@ def test_the_real_builder_embeds_a_font_from_the_package(plain, tmp_path, monkey
     root = with_font_paths(plain, tmp_path, monkeypatch, ["empty", "$BROKKR_TEST_FONT_DIR"])
     folders(root, "empty")
     monkeypatch.setattr(deck, "_PACKAGE", load(root))
-    embedded = deck.pdf_fonts(deck.builder_pdf(pptx, "pptx", tmp_path / "with.pdf"))
+    with_fonts = deck.builder_pdf(pptx, "pptx", tmp_path / "with.pdf")
+    embedded = deck.pdf_fonts(with_fonts)
     assert any(key in e for e in embedded), embedded
+    text = subprocess.run(["pdftotext", str(with_fonts), "-"], capture_output=True, text=True, check=True).stdout
+    assert "quick brown fox" in text and "Unregistered" not in text

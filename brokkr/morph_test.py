@@ -1,7 +1,9 @@
 """Build a two-slide pptx with a Morph transition and round-trip it through
 ONLYOFFICE Document Builder 10.0.0 (release archive in a Debian container, podman, no
-network). Plain text only. The render helpers of the generators use the same container:
-BROKKR_BUILDER_DIR names the unpacked Document Builder release, BROKKR_IMAGE the image.
+network). Plain text only. The render and pdf helpers of the generators use the same release
+and container, but convert with its x2t (x2t_command), because every file docbuilder saves
+carries an "Unregistered Version" stamp. BROKKR_BUILDER_DIR names the unpacked Document
+Builder release, BROKKR_IMAGE the image.
 
   python3 -m brokkr.morph_test build OUT.pptx
   python3 -m brokkr.morph_test roundtrip WORKDIR [--image IMAGE] [--package DIR]
@@ -145,7 +147,8 @@ def builder_command(podman, work, fonts=(), image=None, builder_dir=None):
 
     Each font folder is mounted read-only at /fonts/<n> and named with --fonts-dir=/fonts/<n>
     (shared label, so parallel renders of one package can read it). The builder's own font
-    cache in the read-only /opt stays as it is; --all-fonts-path fails with error code="open".
+    cache in the read-only /opt stays as it is. --all-fonts-path gives error code="open" only
+    when the file it names is missing; x2t_command hands it an empty one to fill.
     """
     cmd = [podman, "run", "--rm", "--network=none",
            "-v", f"{Path(builder_dir or BUILDER_DIR) / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z"]
@@ -155,8 +158,57 @@ def builder_command(podman, work, fonts=(), image=None, builder_dir=None):
             + [f"--fonts-dir=/fonts/{n}" for n in range(len(fonts))] + ["/work/run.docbuilder"])
 
 
+# The step markers the x2t script writes to stderr before each step; the last one names the step that failed.
+X2T_STEP = "brokkr-step: "
+X2T_PARAMS = """<?xml version="1.0" encoding="utf-8"?>
+<TaskQueueDataConvert>
+<m_sFileFrom>/work/in.{fmt}</m_sFileFrom>
+<m_sFileTo>/work/out.pdf</m_sFileTo>
+<m_nFormatTo>513</m_nFormatTo>
+<m_sFontDir>/work/cache</m_sFontDir>
+<m_sAllFontsPath>/work/cache/AllFonts.js</m_sAllFontsPath>
+</TaskQueueDataConvert>
+"""
+
+
+def x2t_command(podman, work, fonts=(), image=None, builder_dir=None):
+    """The command that turns /work/in.<fmt> into /work/out.pdf with the release's x2t, in one
+    container run with no network; it expects /work/params.xml (X2T_PARAMS) and an empty
+    /work/fonts.docbuilder.
+
+    x2t needs a font cache. docbuilder writes one into /work/cache when --all-fonts-path names
+    an empty AllFonts.js there (a missing file gives error code="open"), from the font folders
+    mounted at /fonts/<n> as in builder_command. The cache holds absolute font paths, so it is
+    built in the same run as the conversion. m_sFontDir names the cache folder: the font
+    folder itself crashes x2t (exit 139). All output goes to stderr, in order: before each
+    step the script writes X2T_STEP and the step's name ("fonts", "x2t"), so the last marker
+    names the step that failed; set -e ends it with that step's exit code.
+    """
+    cmd = [podman, "run", "--rm", "--network=none",
+           "-v", f"{Path(builder_dir or BUILDER_DIR) / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z"]
+    for n, folder in enumerate(fonts):
+        cmd += ["-v", f"{folder}:/fonts/{n}:ro,z"]
+    exe = "/opt/onlyoffice/documentbuilder/"
+    script = "\n".join([
+        "set -e",
+        "exec 1>&2",
+        f"echo '{X2T_STEP}fonts'",
+        "mkdir -p /work/cache",
+        ": > /work/cache/AllFonts.js",
+        " ".join([exe + "docbuilder", "--all-fonts-path=/work/cache/AllFonts.js"]
+                 + [f"--fonts-dir=/fonts/{n}" for n in range(len(fonts))] + ["/work/fonts.docbuilder"]),
+        f"echo '{X2T_STEP}x2t'",
+        exe + "x2t /work/params.xml",
+    ])
+    return cmd + [image or IMAGE, "sh", "-c", script]
+
+
 def roundtrip(work, image=IMAGE, builder_dir=BUILDER_DIR, fonts=()):
     """Run the unpacked Document Builder release archive in a plain container.
+
+    A probe only: it checks that Morph survives docbuilder, so it keeps docbuilder, the one
+    tool here that saves a pptx. Every file it saves (out.pptx, out.pdf, out.png) carries the
+    "Unregistered Version" stamp; render and pdf convert through x2t_command instead.
 
     SaveFile("png") writes the first slide only, so the per-slide PNGs come from
     the PDF (one page per slide) through pdftoppm on the host (slide-1.png, ...).

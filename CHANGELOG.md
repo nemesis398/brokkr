@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `render` and `pdf` no longer carry the "Unregistered Version" stamp: they convert with the
+  builder release's `x2t` instead of `docbuilder`, which stamps every file it saves.
+  `docbuilder` still builds the font cache, in the same container run. A failed run is one
+  line that names its step: the container, the font cache or `x2t`. The morph check keeps
+  `docbuilder` and its stamp; it is a probe only.
 - The manifest gains `sizes.char_em`, optional: one em width for every character and for the gap
   between words in the fit estimate, for a package whose type is fixed-width (`0.6`). Without
   it the estimate is unchanged.

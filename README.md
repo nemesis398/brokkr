@@ -58,10 +58,13 @@ syntax colors from the package's `code.syntax`; `image: true` renders it with Ch
 `freeze` as a picture, the SVG embedded with a PNG fallback like a pictogram
 (`lang: ansi` hands terminal output with its own colors over as it is).
 
-`render` and the morph check run the ONLYOFFICE document builder in a container with
-no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
+`render`, `pdf` and the morph check run the ONLYOFFICE document builder in a container
+with no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 `~/Work/onlyoffice-documentbuilder-10.0.0`), `BROKKR_IMAGE` the image it runs in
-(default `docker.io/library/debian:stable-slim`).
+(default `docker.io/library/debian:stable-slim`). `render` and `pdf` convert with the
+release's `x2t`, after `docbuilder` has built a font cache in the same run, because every
+file `docbuilder` saves carries an "Unregistered Version" stamp; the morph check saves a
+pptx, which only `docbuilder` can, so its output carries the stamp. It is a probe only.
 
 ## The manifest
 
@@ -117,8 +120,8 @@ python3 -m pytest -q
 ```
 
 They need python-pptx, python-docx, openpyxl, PyYAML, lxml, Pillow, cairosvg and Pygments,
-Charm's `freeze` for the code images, and pdftoppm (poppler); the render tests need the
-builder. The test that proves a package font gets embedded also needs a folder with an
+Charm's `freeze` for the code images, and pdftoppm, pdftotext and pdffonts (poppler); the
+render tests need the builder. The test that proves a package font gets embedded also needs a folder with an
 OFL font in `BROKKR_TEST_FONT_DIR`, and skips without one. With Nix:
 
 ```sh

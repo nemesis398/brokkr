@@ -2165,9 +2165,28 @@ def _pdf_to_png(pdftoppm, pdf, prefix, dpi, error):
         raise error(f"pdftoppm failed (exit {r.returncode}): {_last_line(r.stderr)}")
 
 
+def _x2t_failure(returncode: int, output: str, fmt: str) -> str:
+    """One line naming the step of the x2t run that failed, from the step markers in its output."""
+    marker = morph_test.X2T_STEP
+    lines = (output or "").splitlines()
+    steps = [i for i, l in enumerate(lines) if l.startswith(marker)]
+    detail = _last_line("\n".join(lines[steps[-1] + 1:] if steps else lines))
+    head = "Document Builder wrote no PDF: "
+    if not steps:
+        return head + f"podman could not run its container (exit {returncode}): {detail}"
+    step = lines[steps[-1]][len(marker):].strip()
+    if step == "fonts":
+        return head + f"the font cache step (docbuilder) failed (exit {returncode}): {detail}"
+    if returncode:
+        return head + f"x2t failed to convert the {fmt} (exit {returncode}): {detail}"
+    return head + f"x2t ended without one (exit 0): {detail}"
+
+
 def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
-    """Document Builder's PDF of `src` (a pptx, docx or xlsx), written to `out_pdf`; no network in the container,
-    the package's font folders (paths.fonts) mounted so the PDF can embed them."""
+    """The PDF of `src` (a pptx, docx or xlsx), written to `out_pdf` by the Document Builder release's x2t
+    (docbuilder's own PDF carries an "Unregistered Version" stamp); no network in the container, the
+    package's font folders (paths.fonts) mounted so the PDF can embed them. A failure is one line that
+    names its step."""
     fonts = package().fonts()
     podman = shutil.which("podman")
     if not podman:
@@ -2175,12 +2194,11 @@ def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
     with tempfile.TemporaryDirectory(prefix="brokkr-pdf-") as t:
         work = Path(t)
         shutil.copy(src, work / f"in.{fmt}")
-        (work / "run.docbuilder").write_text(
-            f'builder.OpenFile("/work/in.{fmt}", "{fmt}");\n'
-            'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
-        r = subprocess.run(morph_test.builder_command(podman, work, fonts), capture_output=True, text=True)
-        if not (work / "out.pdf").exists():
-            raise error(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
+        (work / "fonts.docbuilder").write_text("")
+        (work / "params.xml").write_text(morph_test.X2T_PARAMS.format(fmt=fmt), encoding="utf-8")
+        r = subprocess.run(morph_test.x2t_command(podman, work, fonts), capture_output=True, text=True)
+        if r.returncode or not (work / "out.pdf").exists():
+            raise error(_x2t_failure(r.returncode, r.stderr, fmt))
         out_pdf = Path(out_pdf)
         out_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(work / "out.pdf", out_pdf)
