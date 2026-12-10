@@ -2437,8 +2437,17 @@ def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
     return out_pdf
 
 
-def token_fonts() -> list:
-    """The font names the package's tokens name (`fonts` and `theme.fonts`: a name, a list or a mapping), sorted."""
+# The theme font slots a document's template sets (its heading and body fonts) and a workbook's (the body font
+# only: every cell style of the sheet template is in it); the display and the code font belong to the master's
+# layouts and the kit, which neither uses.
+OFFICE_FONT_SLOTS = ("major", "minor")
+SHEET_FONT_SLOTS = ("minor",)
+
+
+def token_fonts(slots=None) -> list:
+    """The font names the package's tokens name (`fonts` and `theme.fonts`: a name, a list or a mapping), sorted.
+    With `slots` and a `theme.fonts` mapping that holds at least one of them, only those slots: the fonts a doc
+    or sheet template uses. Any other shape of the tokens names its fonts without slots: every font counts."""
     found = set()
 
     def walk(v):
@@ -2452,8 +2461,12 @@ def token_fonts() -> list:
             found.add(v.strip())
 
     tok = tokens()
+    theme_fonts = tok["theme"].get("fonts")
+    if slots is not None and isinstance(theme_fonts, dict) and any(k in theme_fonts for k in slots):
+        walk([theme_fonts[k] for k in slots if k in theme_fonts])
+        return sorted(found)
     walk(tok.get("fonts"))
-    walk(tok["theme"].get("fonts"))
+    walk(theme_fonts)
     return sorted(found)
 
 
@@ -2493,14 +2506,15 @@ def pdf_fonts(pdf: Path, error=DeckError) -> set:
     return embedded
 
 
-def check_pdf(pdf: Path, error=DeckError, slides=None) -> None:
-    """The page count (the slides, or at least one) and the tokens' fonts, embedded; `error` names what fails."""
+def check_pdf(pdf: Path, error=DeckError, slides=None, slots=None) -> None:
+    """The page count (the slides, or at least one) and the tokens' fonts, embedded (for a doc or sheet the fonts
+    `token_fonts` finds for the theme `slots` its template uses); `error` names what fails."""
     pages = pdf_pages(pdf, error)
     if slides is not None and pages != slides:
         raise error(f"the PDF has {pages} pages for {slides} slides")
     if pages < 1:
         raise error("the PDF has no page")
-    wanted = token_fonts()
+    wanted = token_fonts(slots)
     if wanted:
         embedded = pdf_fonts(pdf, error)
         missing = [f for f in wanted if not any(_font_key(f) in e for e in embedded)]
@@ -2509,12 +2523,12 @@ def check_pdf(pdf: Path, error=DeckError, slides=None) -> None:
                         + " the package's tokens name")
 
 
-def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None) -> Path:
+def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None, slots=None) -> Path:
     """The builder's PDF of `src`, checked, then moved to `out_pdf`; a PDF that fails its check is not kept."""
     out_pdf = Path(out_pdf)
     with tempfile.TemporaryDirectory(prefix="brokkr-pdfcheck-") as t:
         tmp = builder_pdf(src, fmt, Path(t) / "out.pdf", error)
-        check_pdf(tmp, error, slides)
+        check_pdf(tmp, error, slides, slots)
         out_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(tmp, out_pdf)
     return out_pdf

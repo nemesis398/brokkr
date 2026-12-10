@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 - 2026-12-10
+
+- `doc pdf` demands only the heading and body font (the theme's `major` and `minor` fonts) and
+  `sheet pdf` only the body font (`minor`), the fonts their templates set, not every font the tokens
+  name, so a package with a display font that a document never sets can pass. This holds when
+  `theme.fonts` is a mapping with `major` or `minor`; a name, a list, a mapping without them and
+  fonts named only in the top-level `fonts` still demand every font, as in 0.4.0. `deck pdf` still
+  demands every font the tokens name.
+
 ## 0.4.0 - 2026-12-10
 
 - `deck artifact` draws a slide title in the color of the master's title style (a new `--title` custom
