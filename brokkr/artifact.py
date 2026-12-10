@@ -637,8 +637,8 @@ def _compositions_html(pkg, sample=None):
     """The compositions by tag; with `sample`, the first that many renders of a tag are drawn, the others named."""
     groups, seen = {}, set()
     for ref, e in pkg.library.items():
-        for tag in e.get("tags") or ["untagged"]:
-            groups.setdefault(str(tag), []).append(ref)
+        for tag in dict.fromkeys(str(t) for t in e.get("tags") or ["untagged"]):  # an entry once per tag
+            groups.setdefault(tag, []).append(ref)
     order = [t for t in groups if t != "untagged"] + (["untagged"] if "untagged" in groups else [])
     out = []
     for tag in order:

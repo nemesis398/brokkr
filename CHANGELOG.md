@@ -16,6 +16,15 @@
   pass, and a font a template sets but the document never uses is not demanded. A file that names no font,
   or cannot be read, is checked as in 0.4.1 (the tokens' heading and body font, or every font they name).
   `deck pdf` still demands every font the tokens name.
+- The same check reads more and misses less. A docx's headers and footers (those its sections reference),
+  footnotes and endnotes are read through the relationships, so a main part named `document2.xml` works;
+  a table style counts with the fonts of its conditions; an xlsx's rich-text runs, shared or inline, count.
+  A style or cell format in use that resolves to no font (only an `eastAsia` font, a font without a name,
+  a missing font id, no default paragraph style and no document default) no longer drops out while another
+  font is found: the file falls back to the tokens' fonts. A part that is malformed, or an `rFonts` directly
+  under a part's root, gives the fallback instead of a traceback.
+- `design-system --sample N` counts a composition once per tag when its entry lists the tag twice; before,
+  the sample drew nothing of it and still said it showed one.
 
 ## 0.4.1 - 2026-12-10
 

@@ -691,3 +691,16 @@ def test_cli_refuses_a_sample_that_is_no_positive_number_in_one_line(pkg_dir, tm
         main(["design-system", "--package", str(pkg_dir), "--sample", value, str(tmp_path / "x.html")])
     assert e.value.code != 0
     assert "sample" in capsys.readouterr().err
+
+
+def test_a_tag_an_entry_repeats_is_counted_once(pkg_dir):
+    """`tags: [a, a]` listed the entry twice, so a sample drew nothing of it but said it showed one of two."""
+    root = pkg_dir
+    _all_rendered(root)
+
+    def edit(d):
+        d["slides"][0]["tags"] = ["alpha", "alpha"]
+    _edit_index(root, edit)
+    page = artifact.design_page(load(root), sample=1)
+    group = _tag(page, "alpha")
+    assert group.count("<img") == 1 and "1 of 4 compositions shown" in group
