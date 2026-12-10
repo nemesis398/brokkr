@@ -40,6 +40,8 @@ POSITIVE = ("rules.max_elements",)
 ICON_SOURCES = ("library", "any")
 # Keys that, when given, hold a list of names (layout names, shape name prefixes).
 NAME_LISTS = ("layouts.chapter", "layouts.agenda", "layouts.quote", "rules.named_layouts", "kits.furniture")
+# The language codes the builders know, with the tag each writes into the file it builds.
+LANGUAGES = {"de": "de-DE", "en": "en-US"}
 # styles.doc and styles.sheet are optional, but whole when given: doc.py and sheet.py read them.
 DOC_STYLES = ("title", "subtitle", "heading", "bullet", "number", "quote", "caption", "table")
 SHEET_STYLES = ("title", "subtitle", "info", "head", "total", "total_label")
@@ -226,13 +228,18 @@ def _check_lint_rules(pkg):
     if not isinstance(pkg.get("rules.chapter_is_agenda_item", False), bool):
         raise PackageError(f"{MANIFEST}: rules.chapter_is_agenda_item is true or false")
     lang = pkg.get("rules.default_language", None)
-    if lang is not None and not _is_name(lang):
-        raise PackageError(f"{MANIFEST}: rules.default_language is a language code, not {lang!r}")
+    if lang is not None and lang not in LANGUAGES:
+        raise PackageError(f"{MANIFEST}: rules.default_language is a language code the builders know "
+                           f"({sorted(LANGUAGES)}), not {lang!r}")
     languages = pkg.get("rules.language", None)
     if languages is None:
         return
     if not isinstance(languages, dict) or not all(isinstance(v, dict) for v in languages.values()):
         raise PackageError(f"{MANIFEST}: rules.language maps a language code to its pronouns and abbreviations")
+    unknown = sorted(set(languages) - set(LANGUAGES), key=str)
+    if unknown:
+        raise PackageError(f"{MANIFEST}: rules.language: {unknown} are not language codes the builders know "
+                           f"({sorted(LANGUAGES)})")
     for code, spec in languages.items():
         extra = set(spec) - set(LANGUAGE_KEYS)
         if extra:

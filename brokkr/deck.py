@@ -39,9 +39,8 @@ import copy
 import yaml
 
 from . import morph_test
-from .package import PackageError, discover
+from .package import LANGUAGES, PackageError, discover
 
-LANGUAGES = {"de": "de-DE", "en": "en-US"}
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
 SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
 ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click"}

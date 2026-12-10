@@ -244,6 +244,8 @@ def test_quote_and_named_layouts_are_name_lists(tmp_path, key, value):
     ({"language": {"de": {"abbreviations": ["bzw"]}}}, "rules.language.de.abbreviations is a list of"),
     ({"language": {"de": {"ordinals": 1}}}, "rules.language.de.ordinals is true or false"),
     ({"language": {"de": {"plural": []}}}, r"rules.language.de: unknown key \['plural'\]"),
+    ({"default_language": "fr"}, r"rules.default_language is a language code the builders know \(\['de', 'en'\]\), not 'fr'"),
+    ({"language": {"de": {}, "fr": {}, "xx": {}}}, r"rules.language: \['fr', 'xx'\] are not language codes the builders know"),
 ])
 def test_malformed_lint_rules_are_refused_by_name(tmp_path, rules, match):
     with pytest.raises(pk.PackageError, match=f"design.yaml: {match}"):
