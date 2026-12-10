@@ -16,7 +16,7 @@ import re
 from functools import partial
 from pathlib import Path
 
-from .deck import LANGUAGES, load_yaml, package, token_colors
+from .deck import LANGUAGES, package, read_source, token_colors
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
 from .doc import _text as _doc_text
 from .package import SHEET_COLUMNS, SHEET_STYLES
@@ -190,7 +190,7 @@ def build_xlsx(sheet: Path, out: Path) -> None:
     """Build OUT from the sheet source on the package's template; refuse what leaves the template."""
     import openpyxl
     sheet, out = Path(sheet), Path(out)
-    data = validate(load_yaml(sheet.read_text(encoding="utf-8")))
+    data = validate(read_source(sheet))
     wb = openpyxl.load_workbook(str(package().file("sheet_template")))
     have = {s.name for s in wb._named_styles}
     wanted = [_style(k) for k in SHEET_STYLES if k != "total_label"] + [_column_style(k)[0] for k in TYPES]

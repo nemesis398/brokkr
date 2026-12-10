@@ -58,6 +58,13 @@ class PackageError(ValueError):
     """The package's manifest or a file it names is missing or malformed."""
 
 
+def yaml_problem(e):
+    """A YAML error in one line: where it is and what is wrong."""
+    mark = getattr(e, "problem_mark", None)
+    where = f"line {mark.line + 1}, column {mark.column + 1}: " if mark else ""
+    return where + " ".join(str(getattr(e, "problem", None) or e).split())
+
+
 _MISSING = object()
 
 
@@ -118,24 +125,55 @@ class Package:
         return p
 
     def _json(self, key):
-        return json.loads(self.file(key).read_text(encoding="utf-8"))
+        path = self.file(key)
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except UnicodeDecodeError as e:
+            raise PackageError(f"{MANIFEST}: paths.{key}: {path} is not UTF-8 text (byte {e.start})") from None
+        except json.JSONDecodeError as e:
+            raise PackageError(f"{MANIFEST}: paths.{key}: {path} is not valid JSON ({e})") from None
+
+    def _malformed(self, key, what):
+        return PackageError(f"{MANIFEST}: paths.{key}: {self.path(key)} {what}")
 
     @cached_property
     def tokens(self):
-        return self._json("tokens")
+        """The design tokens: theme.colors (the master's theme), layouts (its layout names), brand."""
+        data = self._json("tokens")
+        if not isinstance(data, dict):
+            raise self._malformed("tokens", "is no mapping; the tokens are a mapping")
+        theme = data.get("theme")
+        if not (isinstance(theme, dict) and isinstance(theme.get("colors"), dict)):
+            raise self._malformed("tokens", "has no theme.colors mapping (the master's theme colors)")
+        layouts = data.get("layouts")
+        if not (isinstance(layouts, list) and all(isinstance(l, dict) and _is_name(l.get("name")) for l in layouts)):
+            raise self._malformed("tokens", "has no layouts list of {name} (the master's layouts)")
+        brand = data.get("brand", {})
+        if not (isinstance(brand, dict) and isinstance(brand.get("colors", {}), dict)):
+            raise self._malformed("tokens", "has a brand that is no mapping with a colors mapping")
+        return data
+
+    def _entries(self, key, list_key, fields):
+        data = self._json(key)
+        entries = data.get(list_key) if isinstance(data, dict) else None
+        if not (isinstance(entries, list) and all(
+                isinstance(e, dict) and all(isinstance(e.get(f), (str, int)) and not isinstance(e.get(f), bool)
+                                            for f in fields) for e in entries)):
+            raise self._malformed(key, f"has no {list_key} list whose entries each give {', '.join(fields)}")
+        return entries
 
     @cached_property
     def library(self):
         """{"kit#slide": entry} from the library index."""
-        return {f"{e['kit']}#{e['slide']}": e for e in self._json("library_index")["slides"]}
+        return {f"{e['kit']}#{e['slide']}": e for e in self._entries("library_index", "slides", ("kit", "slide"))}
 
     @cached_property
     def pictograms(self):
         """{name: {variant: svg path}} from the pictogram index, paths relative to the index."""
         index = self.file("pictograms_index")
         out = {}
-        for e in self._json("pictograms_index")["pictograms"]:
-            out.setdefault(e["name"], {})[e["variant"]] = index.parent / e["file"]
+        for e in self._entries("pictograms_index", "pictograms", ("name", "variant", "file")):
+            out.setdefault(e["name"], {})[e["variant"]] = index.parent / str(e["file"])
         return out
 
     def color(self, name):
@@ -160,8 +198,15 @@ def _check(pkg):
         if not isinstance(spec, dict) or not isinstance(spec.get("name"), str) or "slots" not in spec:
             raise PackageError(f"{MANIFEST}: layouts.types.{t} needs a name and slots")
         slots = spec["slots"]
-        if slots != "agenda" and not (isinstance(slots, list) and all(isinstance(i, int) for i in slots)):
+        if slots != "agenda" and not (isinstance(slots, list) and all(
+                isinstance(i, int) and not isinstance(i, bool) for i in slots)):
             raise PackageError(f"{MANIFEST}: layouts.types.{t}.slots is a list of placeholder idx or 'agenda'")
+    env = pkg.get("env", None)
+    if env is not None and not (isinstance(env, dict) and all(
+            isinstance(k, str) and _is_name(v) for k, v in env.items())):
+        raise PackageError(f"{MANIFEST}: env maps a variable name to its default path, not {env!r}")
+    if not _is_name(pkg.get("code.font")):
+        raise PackageError(f"{MANIFEST}: code.font is a font name, not {pkg.get('code.font')!r}")
     for key in NUMBERS:
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
@@ -274,7 +319,9 @@ def load(root):
     try:
         data = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
-        raise PackageError(f"{manifest}: not valid YAML: {e}") from None
+        raise PackageError(f"{manifest}: not valid YAML: {yaml_problem(e)}") from None
+    except UnicodeDecodeError as e:
+        raise PackageError(f"{manifest}: not UTF-8 text (byte {e.start})") from None
     if not isinstance(data, dict):
         raise PackageError(f"{manifest}: a manifest is a mapping")
     pkg = Package(root, data)

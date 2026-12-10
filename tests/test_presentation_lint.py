@@ -392,3 +392,10 @@ def test_the_lint_without_a_package_says_how_to_give_one(tmp_path):
     (tmp_path / "deck.yaml").write_text(DECK_TEXT, encoding="utf-8")
     r = run_lint(script, [str(tmp_path / "deck.yaml")], cwd=tmp_path)
     assert r.returncode == 2 and "--package" in r.stderr
+
+
+def test_a_deck_that_is_no_yaml_is_one_error(tmp_path):
+    path = tmp_path / "deck.yaml"
+    path.write_text("title: [unclosed\n", encoding="utf-8")
+    [(level, message)] = lint.lint(path)
+    assert level == "error" and message.startswith(f"{path}: not valid YAML")

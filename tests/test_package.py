@@ -81,7 +81,8 @@ def test_an_unset_variable_without_default_is_named(tmp_path, monkeypatch):
 
 
 def test_a_color_resolves_through_the_roles_to_the_tokens(tmp_path):
-    (tmp_path / "t.json").write_text('{"brand": {"colors": {"a": {"hex": "#112233"}, "d": {"hex": "#ffffff"}}}}')
+    (tmp_path / "t.json").write_text('{"theme": {"colors": {}}, "layouts": [], '
+                                     '"brand": {"colors": {"a": {"hex": "#112233"}, "d": {"hex": "#ffffff"}}}}')
     pkg = pk.load(write(tmp_path, MINIMAL))
     assert pkg.color("ink") == "112233" and pkg.color("on_ground") == "FFFFFF" and pkg.color("a") == "112233"
     with pytest.raises(pk.PackageError, match="color 'accent'.*'b'"):
@@ -270,3 +271,47 @@ def test_a_number_color_that_is_no_scheme_color_is_refused_by_key(tmp_path, key,
 def test_every_scheme_color_is_a_number_color(tmp_path, value):
     pkg = pk.load(write(tmp_path, changed(roles={"number_on_light": value, "number_on_dark": value})))
     assert pkg.get("roles.number_on_light") == value
+
+
+@pytest.mark.parametrize("env", [["DATA"], "DATA", {"DATA": 3}, {"DATA": ""}, {"DATA": None}])
+def test_an_env_that_is_not_a_mapping_of_defaults_is_refused(tmp_path, env):
+    with pytest.raises(pk.PackageError, match="design.yaml: env maps a variable"):
+        pk.load(write(tmp_path, dict(MINIMAL, env=env)))
+
+
+@pytest.mark.parametrize("font", [7, None, "", ["Mono"], True])
+def test_a_code_font_that_is_not_a_name_is_refused(tmp_path, font):
+    with pytest.raises(pk.PackageError, match="design.yaml: code.font is a font name"):
+        pk.load(write(tmp_path, changed(code={"font": font})))
+
+
+@pytest.mark.parametrize("slots", [[True], [1, False]])
+def test_a_bool_in_slots_is_refused(tmp_path, slots):
+    types = {"content": {"name": "Content", "slots": slots}}
+    with pytest.raises(pk.PackageError, match="design.yaml: layouts.types.content.slots"):
+        pk.load(write(tmp_path, changed(layouts={"types": types})))
+
+
+@pytest.mark.parametrize("attr, file, text, match", [
+    ("tokens", "t.json", "{not json", "paths.tokens: .* not valid JSON"),
+    ("tokens", "t.json", b"\xff\xfe{}", "paths.tokens: .* not UTF-8"),
+    ("tokens", "t.json", "[]", "paths.tokens: .* tokens are a mapping"),
+    ("tokens", "t.json", '{"theme": {"colors": []}, "layouts": []}', "paths.tokens: .* theme.colors"),
+    ("tokens", "t.json", '{"theme": {"colors": {}}}', "paths.tokens: .* layouts"),
+    ("tokens", "t.json", '{"theme": {"colors": {}}, "layouts": ["Title"]}', "paths.tokens: .* layouts"),
+    ("tokens", "t.json", '{"theme": {"colors": {}}, "layouts": [], "brand": []}', "paths.tokens: .* brand"),
+    ("library", "l.json", "{not json", "paths.library_index: .* not valid JSON"),
+    ("library", "l.json", '{"slides": [{"kit": "k"}]}', "paths.library_index: .* slides"),
+    ("pictograms", "p.json", '{"pictograms": 3}', "paths.pictograms_index: .* pictograms")])
+def test_a_malformed_json_file_is_refused_by_key(tmp_path, attr, file, text, match):
+    pkg = pk.load(write(tmp_path, MINIMAL))
+    (tmp_path / file).write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+    with pytest.raises(pk.PackageError, match=match):
+        getattr(pkg, attr)
+
+
+def test_a_manifest_with_bad_yaml_is_refused_in_one_line(tmp_path):
+    (tmp_path / "design.yaml").write_text("name: [unclosed\n", encoding="utf-8")
+    with pytest.raises(pk.PackageError, match="not valid YAML: line") as e:
+        pk.load(tmp_path)
+    assert "\n" not in str(e.value)

@@ -143,7 +143,7 @@ def composition(s):
 def lint(path: Path) -> list:
     """Return (level, message) pairs; level is 'error', 'warning' or 'info'."""
     try:
-        data = deckpy.load_yaml(Path(path).read_text(encoding="utf-8"))
+        data = deckpy.read_source(path)
         found = _code_keys(data)
         d = deckpy.validate(data)
     except deckpy.DeckError as e:

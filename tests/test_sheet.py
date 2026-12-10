@@ -142,7 +142,7 @@ def test_nan_and_infinity_are_not_numbers(tmp_path, bad):
     data = copy.deepcopy(BASE)
     data["sheets"][0]["rows"][0][3] = bad
     with pytest.raises(sheet.SheetError, match="not a euro"):
-        sheet.validate(sheet.load_yaml(write(tmp_path, data).read_text(encoding="utf-8")))
+        sheet.validate(sheet.read_source(write(tmp_path, data)))
 
 
 # --- what the package decides --------------------------------------------------

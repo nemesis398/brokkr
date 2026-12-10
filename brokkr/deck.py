@@ -39,7 +39,7 @@ import yaml
 
 from . import code as codelib
 from . import morph_test
-from .package import LANGUAGES, PackageError, discover  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
+from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
 SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
@@ -138,7 +138,7 @@ def token_colors():
             found.add(v[1:].upper())
 
     walk(tokens()["theme"]["colors"])
-    walk(tokens()["brand"].get("colors", {}))
+    walk(tokens().get("brand", {}).get("colors", {}))
     return found
 
 
@@ -187,6 +187,19 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 def load_yaml(text):
     """Parse a deck, doc or sheet source; a duplicate key in any mapping raises DeckError."""
     return yaml.load(text, Loader=_UniqueKeyLoader)
+
+
+def read_source(path):
+    """The deck, doc or sheet source at `path`, parsed; a file that is no UTF-8 text or no
+    YAML is refused by its path in one line."""
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except UnicodeDecodeError as e:
+        raise DeckError(f"{path}: not UTF-8 text (byte {e.start})") from None
+    try:
+        return load_yaml(text)
+    except yaml.YAMLError as e:
+        raise DeckError(f"{path}: not valid YAML: {yaml_problem(e)}") from None
 
 
 def _plain(value, where, key, allow=""):
@@ -707,6 +720,7 @@ DARK = 0.179  # relative luminance below which white text reads better than blac
 # advance per character in em, ground, text and key colors).
 CODE_INSET = 144_000  # EMU around the code in its box
 CODE_GAP = 152_400  # EMU (12 pt) between the text above a code box and the box
+KIT_REF = re.compile(r"^(.+)#([1-9][0-9]*)$")  # "basics#2": a kit and its slide, counted from 1
 CODE_KEY = re.compile(r"^(\s*(?:-\s+)?)([^\s:#][^:#]*?)(:)(?=\s|$)")  # "  - name:" and "ok:"
 PPR_ORDER = ("lnSpc", "spcBef", "spcAft", "buClrTx", "buClr", "buSzTx", "buSzPct", "buSzPts", "buFontTx",
              "buFont", "buNone", "buAutoNum", "buChar", "buBlip", "tabLst", "defRPr", "extLst")
@@ -1266,8 +1280,14 @@ def _kit_deck(path):
 
 
 def _kit_slide(ref):
-    kit, n = ref.rsplit("#", 1)
-    return _kit_deck(str(kit_source(kit))).slides[int(n) - 1]
+    m = KIT_REF.match(ref) if isinstance(ref, str) else None
+    if not m:
+        raise DeckError(f"{ref!r} names no kit slide; give KIT#SLIDE, the slide counted from 1")
+    kit, n = m.group(1), int(m.group(2))
+    slides = _kit_deck(str(kit_source(kit))).slides
+    if n > len(slides):
+        raise DeckError(f"{ref!r}: kit {kit!r} has {len(slides)} slides")
+    return slides[n - 1]
 
 
 def _kit_drawing(slide):
@@ -1780,7 +1800,7 @@ def build_pptx(deck: Path, out: Path) -> None:
     """Build OUT from the deck source on the package's master; refuse what leaves the template."""
     from pptx import Presentation
     deck, out = Path(deck), Path(out)
-    data = validate(load_yaml(deck.read_text(encoding="utf-8")))
+    data = validate(read_source(deck))
     master = package().path("master")
     if not master.exists():
         raise FileNotFoundError(f"the package's master not found at {master} (paths.master)")
@@ -2050,10 +2070,24 @@ def _body_problems(where, shape, body, floor):
     return problems
 
 
+def _open_pptx(path):
+    """The presentation at `path`; a file that is no pptx is refused by its path in one line."""
+    import zipfile
+
+    from lxml import etree
+    from pptx import Presentation
+    from pptx.exc import PackageNotFoundError
+    if not Path(path).is_file():
+        raise FileNotFoundError(f"{path}: no such file")
+    try:
+        return Presentation(str(path))
+    except (PackageNotFoundError, zipfile.BadZipFile, KeyError, ValueError, etree.XMLSyntaxError) as e:
+        raise DeckError(f"{path}: not a pptx file ({' '.join(str(e).split())[:200]})") from None
+
+
 def check_pptx(pptx: Path) -> list:
     """Every way the built deck leaves the template, one line each; empty when it does not."""
-    from pptx import Presentation
-    prs = Presentation(str(pptx))
+    prs = _open_pptx(pptx)
     problems = []
     want = {k: v.upper() for k, v in tokens()["theme"]["colors"].items()}
     have = _theme_colors(prs)

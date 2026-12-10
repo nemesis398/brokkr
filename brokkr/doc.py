@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .deck import LANGUAGES, _plain, load_yaml, package, token_colors
+from .deck import LANGUAGES, _plain, package, read_source, token_colors
 from .morph_test import BUILDER_DIR, IMAGE
 from .package import DOC_STYLES
 
@@ -176,7 +176,7 @@ def build_docx(doc: Path, out: Path) -> None:
     """Build OUT from the document source on the package's template; refuse what leaves the template."""
     import docx
     doc, out = Path(doc), Path(out)
-    data = validate(load_yaml(doc.read_text(encoding="utf-8")))
+    data = validate(read_source(doc))
     d = docx.Document(str(package().file("doc_template")))
     have = {st.name for st in d.styles}
     wanted = [_style(k) for k in DOC_STYLES if k != "heading"]
