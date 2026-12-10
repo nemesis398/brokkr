@@ -61,7 +61,8 @@ PICTURE_BOX = (600000, 1400000, 6000000, 3000000)  # 2:1
 @pytest.fixture(scope="module")
 def extra_dir(tmp_path_factory):
     dest = build.build(tmp_path_factory.mktemp("extra"))
-    entries = build.build_kit(dest, "charts", [("two charts", "Title Only", build.chart)])
+    entries = build.build_kit(dest, "charts", [("two charts", "Title Only", build.chart),
+                                               ("linked chart", "Title Only", build.chart)])
     path = dest / "kits" / "charts.pptx"
     prs = Presentation(str(path))
     slide = prs.slides[0]
@@ -78,6 +79,11 @@ def extra_dir(tmp_path_factory):
     pie.categories = ["Ours", "Theirs"]
     pie.add_series("Share", (0.4, 0.6))
     slide.shapes.add_chart(XL_CHART_TYPE.PIE, 7200000, 1400000, 4000000, 3400000, pie).name = "Right chart"
+    linked = next(sh for sh in prs.slides[1].shapes if sh.has_chart).chart  # its data in a workbook outside
+    part, space = linked.part, linked._chartSpace
+    embedded = space.xlsx_part_rId
+    space.get_or_add_externalData().rId = part.relate_to("file:///C:/Reports/builds.xlsx", OLE, is_external=True)
+    part.drop_rel(embedded)
     prs.save(str(path))
     index = dest / "library" / "index.json"
     data = json.loads(index.read_text(encoding="utf-8"))
@@ -104,6 +110,8 @@ def extra(extra_dir, plain):
 
 
 TWO_CHARTS = "charts#1"
+LINKED_CHART = "charts#2"
+OLE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject"
 
 
 # --- charts -----------------------------------------------------------------------
@@ -142,6 +150,13 @@ def test_the_named_chart_is_replaced_and_keeps_its_type_colors_and_number_format
     assert right.chart_type == XL_CHART_TYPE.PIE
     assert [list(s.values) for s in right.plots[0].series] == [[0.4, 0.6]]
     assert deck.check_pptx(out) == []
+
+
+def test_a_chart_linked_to_an_outside_workbook_is_refused_in_one_line(tmp_path, extra):
+    slides = [{"type": "content", "claim": "Before the chart", "elements": ["Text"]}, chart_slide(DATA, LINKED_CHART)]
+    with pytest.raises(deck.DeckError, match=r"^slide 2: chart .*outside workbook") as e:
+        build_deck(tmp_path, slides)
+    assert "\n" not in str(e.value)
 
 
 @pytest.mark.parametrize("chart, match", [

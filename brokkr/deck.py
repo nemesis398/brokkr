@@ -710,6 +710,11 @@ def _fill_chart(slide, chart, where):
     if next(space.iter(f"{CH}scatterChart", f"{CH}bubbleChart"), None) is not None:
         raise DeckError(f"{where}: chart {frames[0].name!r} is an XY or bubble chart; deck.yaml fills a chart "
                         f"with categories (column, bar, line, pie, area)")
+    rId = space.xlsx_part_rId
+    if rId is not None and target.part.rels[rId].is_external:
+        raise DeckError(f"{where}: chart {frames[0].name!r} takes its data from an outside workbook "
+                        f"({_one_line(target.part.rels[rId].target_ref)}); deck.yaml fills a chart whose "
+                        f"workbook is embedded, so embed it in the kit")
     fmt = space.find(f".//{CH}ser/{CH}val/{CH}numRef/{CH}numCache/{CH}formatCode")
     data = CategoryChartData(number_format=fmt.text if fmt is not None and fmt.text else "General")
     data.categories = chart["categories"]
