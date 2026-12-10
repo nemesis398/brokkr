@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-10
 
 - `deck artifact` draws a slide title in the color of the master's title style (a new `--title` custom
   property from its `titleStyle`, `tx1` unless a flavor sets `title_slot`), not always the `ink` role.
