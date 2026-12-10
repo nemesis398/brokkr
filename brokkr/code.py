@@ -30,6 +30,7 @@ from pathlib import Path
 ANSI = "ansi"  # lang for terminal output that carries its own ANSI colors (image only)
 SYNTAX = "code.syntax"
 FREEZE_HINT = "nix shell nixpkgs#charm-freeze"
+FREEZE_TIMEOUT = 60  # seconds
 RADIUS = 8  # corner radius of the frozen window, in points
 
 
@@ -154,14 +155,22 @@ def freeze_svg(ansi, pkg, size_pt, padding_pt):
             "--font.family", font, "--font.size", f"{size_pt:g}", "--line-height", "1.2",
             "--background", f"#{ground}", "--window", "--padding", f"{padding_pt:.2f}", "--margin", "0",
             "--border.radius", str(RADIUS)]
-        r = subprocess.run(cmd, capture_output=True, text=True, cwd=tmp, env={"PATH": "/nonexistent",
-                                                                               "HOME": tmp, "TERM": "dumb"})
+        # stdin closed: freeze reads a piped stdin in place of the file and would wait on ours
+        try:
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, cwd=tmp,
+                               env={"PATH": "/nonexistent", "HOME": tmp, "TERM": "dumb"}, timeout=FREEZE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise CodeError(f"freeze did not finish within {FREEZE_TIMEOUT} s") from None
         if r.returncode or not out.is_file():
             raise CodeError(f"freeze failed ({r.returncode}): {(r.stderr or r.stdout).strip()[:300]}")
         svg = out.read_text(encoding="utf-8")
     # text without a color of its own (terminal output between its escapes) in the code's text color
     svg = re.sub(r"<g\b[^>]*\bfont-family=[^>]*>",
                  lambda m: re.sub(r'\bfill="[^"]*"', f'fill="#{text}"', m.group(0), count=1), svg, count=1)
+    # a monospace font where the code font is missing; no empty run (ONLYOFFICE's SVG
+    # renderer sets the lines after one on the line before)
+    svg = re.sub(r'(<g\b[^>]*\bfont-family="[^"]*)"', r'\1, monospace"', svg, count=1)
+    svg = re.sub(r"<tspan\b[^>]*/>", "", svg)
     head = re.search(r"<svg\b[^>]*>", svg)
     size = [re.search(rf'\b{k}="([\d.]+)(?:px)?"', head.group(0)) if head else None for k in ("width", "height")]
     if not all(size):

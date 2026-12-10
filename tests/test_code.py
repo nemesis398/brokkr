@@ -208,7 +208,8 @@ def test_image_embeds_freezes_svg_and_a_png_like_a_pictogram(tmp_path):
     assert png.content_type == "image/png" and png.blob[:8] == b"\x89PNG\r\n\x1a\n"
     assert svg.content_type == "image/svg+xml"
     text = svg.blob.decode()
-    assert pkg.get("code.font") in text
+    assert f'font-family="{pkg.get("code.font")}, monospace"' in text  # a monospace font where it is missing
+    assert not re.search(r"<tspan\b[^>]*/>", text)  # an empty run breaks ONLYOFFICE's lines apart
     fills = {f.upper() for f in re.findall(r'fill="#([0-9A-Fa-f]{6})"', text)}
     assert {pkg.color("ground"), pkg.color("accent_soft"), pkg.color("signal"), pkg.color("on_ground")} <= fills
     body = next(ph for ph in slide.slide_layout.placeholders if ph.placeholder_format.idx == 10)
@@ -229,7 +230,7 @@ def test_terminal_output_keeps_its_own_ansi_colors(tmp_path):
     text = picture(out)[3].blob.decode()
     fills = {f.upper() for f in re.findall(r'fill="#([0-9A-Fa-f]{6})"', text)}
     assert pkg.color("on_ground") in fills and len(fills - {pkg.color("ground"), pkg.color("on_ground")}) >= 2
-    assert "\x1b" not in text and "ok" in text
+    assert "\x1b" not in text and "ok" in text and not re.search(r"<tspan\b[^>]*/>", text)
 
 
 @needs_freeze
@@ -255,3 +256,18 @@ def test_image_without_freeze_is_refused_by_name(tmp_path, monkeypatch):
     monkeypatch.setattr(code.shutil, "which", lambda name: None)
     with pytest.raises(deck.DeckError, match="freeze.*charm-freeze"):
         one(tmp_path, {"text": CODE, "code": True, "lang": "yaml", "image": True})
+
+
+@needs_freeze
+def test_freeze_does_not_wait_on_an_open_stdin():
+    import os
+    read, write = os.pipe()  # a stdin that never ends, as under a backgrounded shell
+    saved = os.dup(0)
+    os.dup2(read, 0)
+    try:
+        svg, w, h = code.freeze_svg(code.to_ansi([[("a: b", "FFFFFF")]]), deck.package(), 18, 11)
+    finally:
+        os.dup2(saved, 0)
+        for fd in (saved, read, write):
+            os.close(fd)
+    assert b"a: b" in svg and w > 0 and h > 0
