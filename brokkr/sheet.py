@@ -17,6 +17,7 @@ from functools import partial
 from pathlib import Path
 
 from .deck import LANGUAGES, package, read_source, token_colors
+from .deck import write_pdf
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
 from .doc import _text as _doc_text
 from .package import SHEET_COLUMNS, SHEET_STYLES
@@ -270,3 +271,8 @@ def render(xlsx: Path, out_dir: Path, dpi: int = 80) -> list:
     _open_xlsx(xlsx)
     return render_pages(xlsx, out_dir, "xlsx", dpi, SheetError)
 
+
+def pdf(xlsx: Path, out_pdf: Path) -> Path:
+    """The workbook as a PDF of at least one page with the tokens' fonts embedded."""
+    _open_xlsx(xlsx)
+    return write_pdf(xlsx, "xlsx", out_pdf, SheetError)

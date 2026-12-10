@@ -2157,25 +2157,121 @@ def _pdf_to_png(pdftoppm, pdf, prefix, dpi, error):
         raise error(f"pdftoppm failed (exit {r.returncode}): {_last_line(r.stderr)}")
 
 
-def render(pptx: Path, out_dir: Path, dpi: int = 80) -> list:
-    """One PNG per slide (out_dir/slide-N.png) through Document Builder, PDF and pdftoppm."""
-    _open_pptx(pptx)
-    pdftoppm, podman = _render_tools(DeckError)
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for old in out_dir.glob("slide-*.png"):
-        old.unlink()
-    with tempfile.TemporaryDirectory(prefix="deck-render-") as t:
+def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
+    """Document Builder's PDF of `src` (a pptx, docx or xlsx), written to `out_pdf`; no network in the container."""
+    podman = shutil.which("podman")
+    if not podman:
+        raise error("podman is not on PATH; the render runs Document Builder in a container")
+    with tempfile.TemporaryDirectory(prefix="brokkr-pdf-") as t:
         work = Path(t)
-        shutil.copy(pptx, work / "in.pptx")
+        shutil.copy(src, work / f"in.{fmt}")
         (work / "run.docbuilder").write_text(
-            'builder.OpenFile("/work/in.pptx", "pptx");\n'
+            f'builder.OpenFile("/work/in.{fmt}", "{fmt}");\n'
             'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
         r = subprocess.run([podman, "run", "--rm", "--network=none",
                             "-v", f"{morph_test.BUILDER_DIR / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z", morph_test.IMAGE,
                             "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"],
                            capture_output=True, text=True)
         if not (work / "out.pdf").exists():
-            raise DeckError(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
-        _pdf_to_png(pdftoppm, work / "out.pdf", out_dir / "slide", dpi, DeckError)
+            raise error(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
+        out_pdf = Path(out_pdf)
+        out_pdf.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(work / "out.pdf", out_pdf)
+    return out_pdf
+
+
+def token_fonts() -> list:
+    """The font names the package's tokens name (`fonts` and `theme.fonts`: a name, a list or a mapping), sorted."""
+    found = set()
+
+    def walk(v):
+        if isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, str) and v.strip():
+            found.add(v.strip())
+
+    tok = tokens()
+    walk(tok.get("fonts"))
+    walk(tok["theme"].get("fonts"))
+    return sorted(found)
+
+
+def pdf_pages(pdf: Path, error=DeckError) -> int:
+    pdfinfo = shutil.which("pdfinfo")
+    if not pdfinfo:
+        raise error("pdfinfo is not on PATH (nix shell nixpkgs#poppler-utils)")
+    r = subprocess.run([pdfinfo, str(pdf)], capture_output=True, text=True)
+    for line in r.stdout.splitlines():
+        if line.startswith("Pages:"):
+            return int(line.split()[1])
+    raise error(f"pdfinfo could not read the PDF (exit {r.returncode}): {_last_line(r.stderr)}")
+
+
+def _font_key(name):
+    return re.sub(r"[^a-z0-9]", "", name.split("+", 1)[-1].lower())
+
+
+def pdf_fonts(pdf: Path, error=DeckError) -> set:
+    """The keys of the fonts embedded in the PDF, read with pdffonts."""
+    pdffonts = shutil.which("pdffonts")
+    if not pdffonts:
+        raise error("pdffonts is not on PATH (nix shell nixpkgs#poppler-utils)")
+    r = subprocess.run([pdffonts, str(pdf)], capture_output=True, text=True)
+    if r.returncode:
+        raise error(f"pdffonts failed (exit {r.returncode}): {_last_line(r.stderr)}")
+    embedded = set()
+    for line in r.stdout.splitlines()[2:]:
+        cols = line.split()
+        if len(cols) >= 6 and cols[-5] == "yes":  # name ... emb sub uni object generation
+            embedded.add(_font_key(cols[0]))
+    return embedded
+
+
+def check_pdf(pdf: Path, error=DeckError, slides=None) -> None:
+    """The page count (the slides, or at least one) and the tokens' fonts, embedded; `error` names what fails."""
+    pages = pdf_pages(pdf, error)
+    if slides is not None and pages != slides:
+        raise error(f"the PDF has {pages} pages for {slides} slides")
+    if pages < 1:
+        raise error("the PDF has no page")
+    wanted = token_fonts()
+    if wanted:
+        embedded = pdf_fonts(pdf, error)
+        missing = [f for f in wanted if not any(_font_key(f) in e for e in embedded)]
+        if missing:
+            raise error("the PDF does not embed the font " + ", ".join(repr(f) for f in missing)
+                        + " the package's tokens name")
+
+
+def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None) -> Path:
+    """The builder's PDF of `src`, checked, then moved to `out_pdf`; a PDF that fails its check is not kept."""
+    out_pdf = Path(out_pdf)
+    with tempfile.TemporaryDirectory(prefix="brokkr-pdfcheck-") as t:
+        tmp = builder_pdf(src, fmt, Path(t) / "out.pdf", error)
+        check_pdf(tmp, error, slides)
+        out_pdf.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(tmp, out_pdf)
+    return out_pdf
+
+
+def pdf(pptx: Path, out_pdf: Path) -> Path:
+    """The deck as a PDF with one page per slide and the tokens' fonts embedded."""
+    return write_pdf(pptx, "pptx", out_pdf, DeckError, slides=len(_open_pptx(pptx).slides))
+
+
+def render(pptx: Path, out_dir: Path, dpi: int = 80) -> list:
+    """One PNG per slide (out_dir/slide-N.png) through Document Builder, PDF and pdftoppm."""
+    _open_pptx(pptx)
+    pdftoppm, _ = _render_tools(DeckError)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("slide-*.png"):
+        old.unlink()
+    with tempfile.TemporaryDirectory(prefix="deck-render-") as t:
+        builder_pdf(pptx, "pptx", Path(t) / "out.pdf", DeckError)
+        _pdf_to_png(pdftoppm, Path(t) / "out.pdf", out_dir / "slide", dpi, DeckError)
     return sorted(out_dir.glob("slide-*.png"))
