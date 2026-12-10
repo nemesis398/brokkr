@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The manifest gains `sizes.char_em`, optional: one em width for every character and for the gap
+  between words in the fit estimate, for a package whose type is fixed-width (`0.6`). Without
+  it the estimate is unchanged.
 - The manifest gains `paths.fonts`: a font folder or a list of them, mounted read-only into
   every Document Builder call (`render`, `pdf`, the morph check) and handed over with
   `--fonts-dir`, so the PDF embeds the package's fonts; a missing folder is refused by name.

@@ -1903,7 +1903,11 @@ def placeholder_size(ph, level):
     return _nearest_size(ph, level, False)
 
 
-def _em(c):
+def _em(c, fixed=None):
+    """The width of a character in em: the package's sizes.char_em when it gives one (fixed-width
+    type), else the table of character classes."""
+    if fixed is not None:
+        return fixed
     if c in " .,:;!|'iIl()[]":
         return 0.28
     if c in "mwMW":
@@ -1914,16 +1918,20 @@ def _em(c):
 
 
 def _lines(text, size_pt, width_pt):
-    """Greedy word wrap with a conservative per-character width; a line break starts a line."""
+    """Greedy word wrap with a conservative per-character width; a line break starts a line.
+
+    With sizes.char_em every character and the gap between words are that many em wide."""
     parts = re.split(r"[\v\n\u2028]", text)
     if len(parts) > 1:
         return sum(_lines(part, size_pt, width_pt) for part in parts)
     if not text:
         return 1
+    fixed = package().get("sizes.char_em", None)
+    gap_em = 0.28 if fixed is None else fixed
     lines, used = 1, 0.0
     for word in text.split(" "):
-        w = sum(_em(c) for c in word) * size_pt
-        gap = 0.28 * size_pt if used else 0.0
+        w = sum(_em(c, fixed) for c in word) * size_pt
+        gap = gap_em * size_pt if used else 0.0
         if used and used + gap + w > width_pt:
             lines, used, gap = lines + 1, 0.0, 0.0
         used += gap + w

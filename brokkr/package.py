@@ -229,6 +229,11 @@ def _check(pkg):
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             raise PackageError(f"{MANIFEST}: {key} is a positive number, not {value!r}")
+    char_em = pkg.get("sizes.char_em", None)
+    if char_em is not None and (isinstance(char_em, bool) or not isinstance(char_em, (int, float))
+                                or not 0 < char_em <= 1):
+        raise PackageError(f"{MANIFEST}: sizes.char_em is a number above 0 and at most 1 (the em width of "
+                           f"every character, 0.6 for fixed-width type), not {char_em!r}")
     for key in COUNTS:
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, int) or value < 0 or (key in POSITIVE and not value):
