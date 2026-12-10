@@ -1,4 +1,4 @@
-"""The six first compositions of the personal kit: cards, stations, rules, columns, panel and a chart.
+"""The six first compositions of the kit: cards, stations, rules, columns, panel and a chart.
 
 Each holds a text and its detail in one shape (a first paragraph at 20 pt, the rest at 14 pt), so a kit
 slide takes at most seven elements.

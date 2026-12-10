@@ -1,4 +1,4 @@
-"""The personal kit's hierarchy, architecture and flow compositions (packages/personal/compositions/): every one
+"""The personal kit's hierarchy, architecture and flow compositions (brokkr/compositions/): every one
 builds into a deck in both flavors and checks, keeps to the master's margins and the type scale, and leaves
 a deck that fills fewer fields without a stray line."""
 import importlib.util

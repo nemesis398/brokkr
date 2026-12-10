@@ -1,0 +1,101 @@
+"""The kit: one slide per composition of brokkr/compositions/, drawn on the package's master.
+
+A card, a step and a rule hold a text and its detail in one shape (a first paragraph at body size, the rest at
+caption size), so a kit slide takes at most seven elements of text.
+"""
+from .shapes import CW, H, M, NS, W, content_box, group, rect, text
+from .stable import save
+
+
+class Ids:
+    def __init__(self):
+        self.n = 100
+
+    def __call__(self):
+        self.n += 1
+        return self.n
+
+
+NOTE = "Sample note: the kit's own remark, never part of a deck"
+SPACED = '<a:spcAft><a:spcPts val="400"/></a:spcAft>'
+
+
+class Ctx:
+    """What a composition module gets, one per flavor: `compositions(ctx)` and every draw(slide, ctx).
+
+    spec, flavor     the package's Spec and the name of the flavor being built
+    dark             whether the flavor's ground is dark
+    palette          {name: "#hex"}: the flavor's named colors as the package gives them (for a test or a note; a
+                     drawing names scheme colors instead, so one drawing serves every flavor)
+    fonts            the spec's Fonts: heading, body, display (or None), code (falls back to body)
+    W, H, M, CW      the slide, the side margin and the width between the margins, in EMU
+    TITLE_PT, CAPTION_PT, DISPLAY_PT, QUOTE_PT, BODY    the type scale in hundredths of a point (BODY by level)
+    SPACED           an a:spcAft paragraph property, 4 pt, for the ppr of a shape that holds several paragraphs
+    ids()            the next free shape id on the slide being drawn (build_kit resets it for each slide)
+    rect(sid, name, box, fill=, geom=, line=, paras=, txbox=, algn=, ppr=, anchor=, nowrap=)   shape XML; box is
+                     (x, y, cx, cy); paras are (text, size[, bold[, scheme color]])
+    text(sid, name, box, paras, algn=, ppr=, anchor=)     a rect that is a text box
+    group(sid, name, children)     children's shape XML grouped under one name (what deck.py treats as a part)
+    note()           the kit's own note shape, named Note 1, which never comes along to a deck
+    add(slide, xml)  append shape XML (one or several shapes) to the slide
+    content_box()    (x, y, cx, cy) of the content placeholder: the area under the title rule
+    """
+
+    def __init__(self, spec, flavor):
+        fl = spec.flavor(flavor)
+        s = spec.scale
+        self.spec, self.flavor, self.dark, self.palette = spec, fl.name, fl.dark, dict(fl.palette)
+        self.fonts = spec.fonts
+        self.W, self.H, self.M, self.CW = W, H, M, CW
+        self.TITLE_PT, self.CAPTION_PT, self.DISPLAY_PT, self.QUOTE_PT = (
+            s.hp(s.title), s.hp(s.caption), s.hp(s.display), s.hp(s.quote))
+        self.BODY = {k: s.hp(v) for k, v in s.body.items()}
+        self.SPACED = SPACED
+        self.ids = Ids()
+        self.rect, self.text, self.group = rect, text, group
+
+    def note(self):
+        return text(self.ids(), "Note 1", (M, 5900000, 8000000, 340000), [(NOTE, self.CAPTION_PT, False, "tx2")])
+
+    def content_box(self):
+        return content_box()
+
+    def add(self, slide, xml):
+        from pptx.oxml import parse_xml
+        tree = slide.shapes._spTree
+        for el in parse_xml(f"<p:spTree {NS}>{xml}</p:spTree>"):
+            tree.append(el)
+
+
+def compositions():
+    """The compositions package (brokkr/compositions/), whose discover(ctx) gives the kit's entries in order."""
+    from .. import compositions as package
+    return package
+
+
+def build_kit(dest, spec, ctx):
+    """Write kits/KIT.pptx from the registry and return the library entries, one per slide in order."""
+    from pptx import Presentation
+    kit = spec.kit
+    prs = Presentation(dest / "master.pptx")
+    layouts = {l.name: l for l in prs.slide_masters[0].slide_layouts}
+    entries = []
+    for n, comp in enumerate(compositions().discover(ctx), 1):
+        layout, keep = comp["layout"], comp.get("placeholders", {})
+        slide = prs.slides.add_slide(layouts[layout])
+        for p in list(slide.placeholders):
+            idx = p.placeholder_format.idx
+            if idx == 0:
+                p.text_frame.text = comp.get("heading") or f"A {comp['name']} composition"
+            elif idx in keep:
+                p.text_frame.text = keep[idx]
+            else:
+                p._element.getparent().remove(p._element)
+        ctx.ids = Ids()
+        comp["draw"](slide, ctx)
+        entries.append({"kit": kit, "slide": n, "title": comp["title"], "layout": layout, "kind": "kit",
+                        "tags": list(comp["tags"]), "name": comp["name"], "hidden": bool(comp.get("hidden")),
+                        "render": f"{kit}/slide-{n:03d}.png"})
+    (dest / "kits").mkdir(exist_ok=True)
+    save(prs, dest / "kits" / f"{kit}.pptx", f"{spec.title} {kit} kit")
+    return entries

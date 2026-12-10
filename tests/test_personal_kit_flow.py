@@ -1,4 +1,4 @@
-"""The personal kit's process and timeline compositions (packages/personal/compositions/process.py and
+"""The personal kit's process and timeline compositions (brokkr/compositions/process.py and
 timeline.py): every one builds into a deck in both flavors and passes `deck check`, and every drawing keeps
 the kit's rules: inside the margins and below the title rule, at most seven text elements, scheme colors only,
 sizes from the type scale."""
