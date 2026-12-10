@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import code as codelib
 from . import deck, palette, signature
-from .package import MANIFEST, PackageError, hex_color
+from .package import MANIFEST, PackageError, hex_color, under
 
 PAGE_PT = 960  # the width of the stage in points: 13.333 in, the width of the slide
 MIME = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
@@ -280,7 +280,7 @@ def _renders_dir(pkg):
         data = json.loads(index.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         data = {}
-    return index.parent / (data.get("renders_dir") or "") if isinstance(data, dict) else index.parent
+    return under(index.parent, data.get("renders_dir") or "") if isinstance(data, dict) else index.parent
 
 
 def render_uri(pkg, ref):
@@ -289,7 +289,7 @@ def render_uri(pkg, ref):
     rel = pkg.library[ref].get("render")
     if not rel:
         return None
-    path = _renders_dir(pkg) / str(rel)
+    path = under(_renders_dir(pkg), rel)
     if not path.is_file():
         raise PackageError(f"{MANIFEST}: paths.library_index: the render of {ref} is {path}, which is not there")
     return _data_url(MIME.get(path.suffix.lower(), "image/png"), path.read_bytes())
@@ -615,7 +615,7 @@ def _comp_title(pkg, ref):
     return e.get("title") or e.get("name") or ref
 
 
-def _layouts_html(pkg):
+def _layouts_html(pkg, sample=None):
     types = pkg.get("layouts.types")
     out = []
     for layout in pkg.tokens["layouts"]:
@@ -624,7 +624,7 @@ def _layouts_html(pkg):
         comps = [ref for ref, e in pkg.library.items() if e.get("layout") == name]
         shown = [r for r in comps if pkg.library[r].get("render")]
         pics = "".join(f'<figure><img src="{render_uri(pkg, r)}" alt="{esc(_comp_title(pkg, r))}">'
-                       f"<figcaption>{esc(_comp_title(pkg, r))}</figcaption></figure>" for r in shown[:2])
+                       f"<figcaption>{esc(_comp_title(pkg, r))}</figcaption></figure>" for r in shown[:min(2, sample or 2)])
         names = "; ".join(f"{esc(_comp_title(pkg, r))} (<code>{esc(r)}</code>)" for r in comps)
         out.append(f'<article class="layout" id="layout-{slug(name)}"><h3>{esc(name)}</h3>\n'
                    f'<p class="meta">Slide types: {esc(", ".join(used)) or "none, name it with layout:"}. '
@@ -633,7 +633,8 @@ def _layouts_html(pkg):
     return '<section id="layouts"><h2>Layouts</h2>\n' + "\n".join(out) + "</section>"
 
 
-def _compositions_html(pkg):
+def _compositions_html(pkg, sample=None):
+    """The compositions by tag; with `sample`, the first that many renders of a tag are drawn, the others named."""
     groups, seen = {}, set()
     for ref, e in pkg.library.items():
         for tag in e.get("tags") or ["untagged"]:
@@ -641,8 +642,12 @@ def _compositions_html(pkg):
     order = [t for t in groups if t != "untagged"] + (["untagged"] if "untagged" in groups else [])
     out = []
     for tag in order:
-        figs = []
-        for ref in groups[tag]:
+        figs, refs, left = [], groups[tag], []
+        if sample is not None:
+            rendered = [r for r in refs if pkg.library[r].get("render")]
+            left = rendered[sample:]
+            refs = [r for r in refs if r not in left]
+        for ref in refs:
             uri = render_uri(pkg, ref)
             picture = (f'<img src="{uri}" alt="{esc(_comp_title(pkg, ref))}">' if uri else
                        '<p class="no-render">no render in the library index</p>')
@@ -650,8 +655,10 @@ def _compositions_html(pkg):
             seen.add(ref)
             figs.append(f'<figure class="comp"{ident}>{picture}<figcaption>{esc(_comp_title(pkg, ref))}<br>'
                         f'<code>{esc(ref)}</code> on {esc(pkg.library[ref].get("layout", ""))}</figcaption></figure>')
+        note = (f'\n<p class="meta">{len(groups[tag]) - len(left)} of {len(groups[tag])} compositions shown; not drawn: '
+                + ", ".join(f"<code>{esc(r)}</code>" for r in left) + "</p>") if left else ""
         out.append(f'<section class="tag" id="tag-{slug(tag)}"><h3>{esc(tag)}</h3>\n<div class="grid">'
-                   + "\n".join(figs) + "</div></section>")
+                   + "\n".join(figs) + "</div>" + note + "</section>")
     return '<section id="compositions"><h2>Kit compositions</h2>\n' + "\n".join(out) + "</section>"
 
 
@@ -691,11 +698,14 @@ def _signature_html(pkg):
             + f'</p>\n<div class="accents">{swatches}</div>\n<h3>Text template</h3>\n<pre class="sig">{esc(text_src)}</pre></section>')
 
 
-def design_page(pkg):
-    """The package's design system as one HTML page."""
+def design_page(pkg, sample=None):
+    """The package's design system as one HTML page. `sample` draws at most that many library renders per tag
+    (and per layout), so a large library does not make a page of hundreds of megabytes; the rest are named."""
+    if sample is not None and (not isinstance(sample, int) or isinstance(sample, bool) or sample < 1):
+        raise PackageError(f"design-system: sample is a number of renders per tag, 1 or more, not {sample!r}")
     head, css, _ = base_css(pkg)
-    sections = [("colors", _colors_html(pkg)), ("type", _type_html(pkg)), ("layouts", _layouts_html(pkg)),
-                ("compositions", _compositions_html(pkg))]
+    sections = [("colors", _colors_html(pkg)), ("type", _type_html(pkg)), ("layouts", _layouts_html(pkg, sample)),
+                ("compositions", _compositions_html(pkg, sample))]
     if pkg.get("diagram", None) is not None:
         sections.append(("diagram", _diagram_html(pkg)))
     if pkg.get("signature", None) is not None:
@@ -710,6 +720,6 @@ def design_page(pkg):
             f'<nav class="toc">{toc}</nav>\n' + "\n".join(s for _, s in sections) + "\n</main>\n</body>\n</html>\n")
 
 
-def write_design_system(pkg, out):
+def write_design_system(pkg, out, sample=None):
     """Write the design-system page to `out`; returns the path."""
-    return _write(design_page(pkg), out)
+    return _write(design_page(pkg, sample), out)

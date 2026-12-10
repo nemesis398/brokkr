@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `deck artifact` and `design-system` expand a `~` in the library index's `renders_dir`, in a render
+  entry and in a pictogram index's `file`, as `paths:` always did; before, a package whose
+  `renders_dir` began with `~` failed on every kit slide. The other manifest paths (`paths.*`, the
+  signature templates, `paths.css`, `paths.fonts`) already went through the same expansion.
+- `design-system --sample N` draws at most N library renders per tag (and per layout), the ones with a
+  render first in library order, and names the compositions it leaves out under the tag. A library of
+  hundreds of megabytes of renders now makes a page of a few. Without it the page is as before.
 - `doc pdf` and `sheet pdf` demand the fonts the built file's styles name, not the ones the tokens name:
   a docx's fonts are those of the styles its body uses (the document defaults, a style by its `basedOn`
   chain, a run's own font, a theme slot resolved through the document's theme), an xlsx's those of the cell

@@ -69,6 +69,14 @@ def yaml_problem(e):
 _MISSING = object()
 
 
+def under(base, value):
+    """`value` below `base`: "~" is the home folder, and an absolute value stands alone, as in `paths:`."""
+    try:
+        return Path(base) / Path(str(value)).expanduser()
+    except RuntimeError:  # "~user" of a user that does not exist, or no home folder: left as it is
+        return Path(base) / str(value)
+
+
 class Package:
     def __init__(self, root, data):
         self.root = Path(root).resolve()
@@ -189,7 +197,7 @@ class Package:
         index = self.file("pictograms_index")
         out = {}
         for e in self._entries("pictograms_index", "pictograms", ("name", "variant", "file")):
-            out.setdefault(e["name"], {})[e["variant"]] = index.parent / str(e["file"])
+            out.setdefault(e["name"], {})[e["variant"]] = under(index.parent, e["file"])
         return out
 
     def color(self, name):

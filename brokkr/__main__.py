@@ -5,7 +5,7 @@
     python3 -m brokkr deck fields [--package DIR] KIT#SLIDE
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
     python3 -m brokkr deck artifact [--package DIR] DECK.yaml OUT.html   (the deck as one HTML page for claude.ai)
-    python3 -m brokkr design-system [--package DIR] OUT.html   (the package's design system as one HTML page)
+    python3 -m brokkr design-system [--package DIR] [--sample N] OUT.html   (the package's design system as one HTML page)
     python3 -m brokkr deck|doc|sheet pdf [--package DIR] IN OUT.pdf   (the builder's PDF, checked)
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
@@ -21,6 +21,16 @@ from pathlib import Path
 
 from . import artifact, deck, doc, icons, palette, sheet, signature
 from .package import PackageError, discover
+
+
+def _positive(text):
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"--sample is a number of renders per tag, 1 or more, not {text!r}")
+    return n
 
 
 def _parser():
@@ -45,6 +55,8 @@ def _parser():
     pal.add_argument("--out", metavar="FILE")
     ds = tools.add_parser("design-system", help="the package's design system as one self-contained HTML page")
     ds.add_argument("--package", metavar="DIR")
+    ds.add_argument("--sample", metavar="N", type=_positive,
+                    help="draw at most N library renders per tag and per layout, and name the rest")
     ds.add_argument("out")
     ic = tools.add_parser("icons", help="web, PWA, Android and iOS icons from one square source")
     ic.add_argument("--package", metavar="DIR")
@@ -85,7 +97,7 @@ def main(argv=None):
             print(palette.write(discover(a.package), a.out))
             return 0
         if a.tool == "design-system":
-            print(artifact.write_design_system(discover(a.package), Path(a.out)))
+            print(artifact.write_design_system(discover(a.package), Path(a.out), a.sample))
             return 0
         if a.tool == "signature":
             for p in signature.build(discover(a.package), Path(a.person), Path(a.out_dir)):
