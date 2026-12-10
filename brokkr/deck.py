@@ -1095,8 +1095,13 @@ def _code_runs(line):
 
 
 def _code_size(lines, size_pt):
-    """(width, height) in EMU a code box needs for these lines at this size."""
-    width = max((len(line) for line in lines), default=0) * package().get("code.em") * size_pt * EMU_PER_PT
+    """(width, height) in EMU a code box needs for these lines at this size: with the package's code.em
+    (fixed-width code type) each character is that many em wide, without it each line is measured like text."""
+    fixed = package().get("code.em", None)
+    if fixed is not None:
+        width = max((len(line) for line in lines), default=0) * fixed * size_pt * EMU_PER_PT
+    else:
+        width = max((sum(_em(c) for c in line) for line in lines), default=0) * size_pt * EMU_PER_PT
     return width + 2 * CODE_INSET, len(lines) * size_pt * 1.2 * EMU_PER_PT + 2 * CODE_INSET
 
 

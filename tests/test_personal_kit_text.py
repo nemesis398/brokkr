@@ -1,4 +1,4 @@
-"""The personal kit's text compositions (packages/personal/compositions/: numbered, comparison, table and closing):
+"""The personal kit's text compositions (brokkr/compositions/: numbered, comparison, table and closing):
 the kinds and counts it holds, each one inside the master's margins with the flavor's colors and the type scale,
 and a deck that uses every one builds and checks in both flavors."""
 import importlib.util

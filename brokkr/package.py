@@ -27,14 +27,14 @@ REQUIRED = (
     "roles.number_on_light", "roles.number_on_dark",
     "sizes.strip_pt", "sizes.strip_muted_pct", "sizes.display_number_pt", "sizes.bullet_scale",
     "sizes.cap_height", "sizes.top_margin",
-    "code.font", "code.em", "code.ground", "code.text", "code.key",
+    "code.font", "code.ground", "code.text", "code.key",
     "styles.footer",
     "rules.max_elements", "rules.modes", "rules.icon_source",
     "kits.furniture",
 )
 # Keys that must hold a number above 0, and keys that must hold a whole number.
 NUMBERS = ("sizes.strip_pt", "sizes.strip_muted_pct", "sizes.display_number_pt", "sizes.bullet_scale",
-           "sizes.cap_height", "sizes.top_margin", "code.em")
+           "sizes.cap_height", "sizes.top_margin")
 COUNTS = ("layouts.source_idx", "rules.max_elements")
 POSITIVE = ("rules.max_elements",)
 ICON_SOURCES = ("library", "any")
@@ -242,6 +242,10 @@ def _check(pkg):
         value = pkg.get(key)
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
             raise PackageError(f"{MANIFEST}: {key} is a positive number, not {value!r}")
+    code_em = pkg.get("code.em", None)  # given for fixed-width code type only; without it a code box is measured
+    if code_em is not None and (isinstance(code_em, bool) or not isinstance(code_em, (int, float)) or code_em <= 0):
+        raise PackageError(f"{MANIFEST}: code.em is a positive number (the em width of every glyph of fixed-width "
+                           f"code type), not {code_em!r}")
     char_em = pkg.get("sizes.char_em", None)
     if char_em is not None and (isinstance(char_em, bool) or not isinstance(char_em, (int, float))
                                 or not 0 < char_em <= 1):

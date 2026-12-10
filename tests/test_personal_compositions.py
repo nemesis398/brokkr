@@ -1,4 +1,4 @@
-"""The personal kit's registry (packages/personal/compositions/): discovery, order, names, tags, layouts and the
+"""The personal kit's registry (brokkr/compositions/): discovery, order, names, tags, layouts and the
 index it writes; and a deck that uses a new layout of each kind builds and checks in both flavors."""
 import importlib.util
 import json
@@ -100,7 +100,7 @@ def test_the_kit_holds_one_slide_per_entry_on_its_layout(pkg):
 def test_a_module_that_breaks_the_contract_is_refused(tmp_path):
     pkg_dir = tmp_path / "compositions"
     pkg_dir.mkdir()
-    (pkg_dir / "__init__.py").write_text((ROOT / "compositions" / "__init__.py").read_text(encoding="utf-8"),
+    (pkg_dir / "__init__.py").write_text((ROOT.parent.parent / "brokkr" / "compositions" / "__init__.py").read_text(encoding="utf-8"),
                                          encoding="utf-8")
     (pkg_dir / "bad.py").write_text(
         "def compositions(ctx):\n    return [dict(name='x', title='X', tags=['unheard-of'], layout='Title Only',"
@@ -159,7 +159,7 @@ def test_a_build_that_fails_leaves_the_flavors_as_they_were(built, tmp_path, mon
     def broken(*args, **kwargs):
         raise RuntimeError("the kit failed")
 
-    monkeypatch.setattr(personal, "build_kit", broken)  # a failure after the flavor is half written
+    monkeypatch.setattr(personal.builder, "build_kit", broken)  # a failure after the flavor is half written
     with pytest.raises(RuntimeError):
         personal.build(dest, FONTS)
     assert _tree(dest) == before

@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0 - 2026-12-10
+
+- `deck artifact` draws a slide title in the color of the master's title style (a new `--title` custom
+  property from its `titleStyle`, `tx1` unless a flavor sets `title_slot`), not always the `ink` role.
+- `brokkr/builder/` and `brokkr/compositions/`: the builder that made the personal package, its
+  master of twenty-four layouts, its kit of compositions, the doc and sheet templates, the font copy
+  and the renders, moved into brokkr, so a vendored brokkr carries them. A package describes itself
+  in a `builder.Spec` (name, title, `Fonts` with heading, body, an optional display font for the
+  title layouts' script line and an optional code font, a `TypeScale`, an optional `char_em`, and
+  its `Flavor`s, each with its theme colors by place and its page colors by role) and calls
+  `builder.build(spec, dest)`. `packages/personal/build.py` is now such a caller, and its output is
+  byte-identical. The test fixture `tests/fixtures/serif/` is a second one, in a proportional serif.
+- The manifest's `code.em` is optional: a package gives it for fixed-width code type, and without it
+  `deck` measures a code box like any text instead of counting its characters. The builder writes it
+  from `Fonts.code_em`, which a code font requires, or from `char_em` when the code falls back to a
+  fixed-width body font; a proportional body font gets none.
+- `builder.Fonts.cap_height`: the body font's cap height, which the builder's default `design.yaml`
+  writes as `sizes.cap_height` and needs; it no longer assumes 0.73.
+- `builder.Flavor.title_slot`: the theme slot the master's title style takes, so every slide title
+  on the ground is set in it (a title on an accent band or ground stays `bg1`). Default `tx1`, as
+  before.
+- `builder.Flavor.page` takes two optional roles for the doc template: `heading` colors all three
+  heading levels (without it they stay `accent`, `text` and `secondary`), and `title_rule` draws a
+  rule under the title (without it there is none).
+- `builder.Spec.check` refuses a type scale whose body sizes grow with the level or go below the
+  caption. The kit's fixed line heights (the table's heading and rows, the panels of four's heading
+  and lines) take the larger of the line and the type, so a larger scale never sets glyphs taller
+  than their line; the personal package's output is unchanged.
+
 ## 0.3.0 - 2026-12-10
 
 - `packages/personal/`: the personal design package in two flavors, `mocha/` (`personal-mocha`, dark)

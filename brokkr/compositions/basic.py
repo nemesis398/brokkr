@@ -1,4 +1,4 @@
-"""The six first compositions of the personal kit: cards, stations, rules, columns, panel and a chart.
+"""The six first compositions of the kit: cards, stations, rules, columns, panel and a chart.
 
 Each holds a text and its detail in one shape (a first paragraph at 20 pt, the rest at 14 pt), so a kit
 slide takes at most seven elements.
@@ -16,7 +16,7 @@ def cards(slide, ctx):
             ctx.rect(i(), f"Badge {k + 1}", (x + 200000, y + 250000, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(f"0{k + 1}", CAP, True, "bg1")], algn="ctr", anchor="ctr", nowrap=True),
             ctx.text(i(), f"Card text {k + 1}", (x + 200000, y + 800000, cw - 400000, 1500000),
-                     [(f"[Key point {'ABC'[k]}]", 2000, False, "tx1"), ("[What makes it]", CAP, False, "tx1")],
+                     [(f"[Key point {'ABC'[k]}]", ctx.BODY[1], False, "tx1"), ("[What makes it]", CAP, False, "tx1")],
                      ppr=ctx.SPACED)]))
     ctx.add(slide, "".join(out) + ctx.note())
 
@@ -30,7 +30,7 @@ def stations(slide, ctx):
             ctx.rect(i(), f"Marker {k + 1}", (cx - 200000, 2219050, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Stop {k + 1}", (cx - 1250000, 2900000, 2500000, 1400000),
-                     [(f"[Stop {k + 1}]", 2000, True), ("[What happens]", CAP, False, "tx2")], algn="ctr",
+                     [(f"[Stop {k + 1}]", ctx.BODY[1], True), ("[What happens]", CAP, False, "tx2")], algn="ctr",
                      ppr=ctx.SPACED)]))
     ctx.add(slide, "".join(out) + ctx.note())
 
@@ -44,7 +44,7 @@ def rules(slide, ctx):
             ctx.rect(i(), f"Badge {k + 1}", (M, y + 50000, 400000, 400000), fill="accent1",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Rule text {k + 1}", (1150000, y, 9800000, 800000),
-                     [(f"[Rule {k + 1}]", 2000, True), ("[In practice]", CAP, False, "tx2")])]))
+                     [(f"[Rule {k + 1}]", ctx.BODY[1], True), ("[In practice]", CAP, False, "tx2")])]))
     ctx.add(slide, "".join(out))
 
 
@@ -56,7 +56,7 @@ def columns(slide, ctx):
         out.append(ctx.group(i(), f"Column {k + 1}", [
             ctx.rect(i(), "Bar", (x, 1900000, 3500000, 38100), fill="accent1"),
             ctx.text(i(), f"Column text {k + 1}", (x, 2050000, 3500000, 2800000),
-                     [(f"[Column {k + 1}]", 2000, True), ("[First line]", CAP, False, "tx2"),
+                     [(f"[Column {k + 1}]", ctx.BODY[1], True), ("[First line]", CAP, False, "tx2"),
                       ("[Second line]", CAP, False, "tx2")], ppr=ctx.SPACED)]))
     ctx.add(slide, "".join(out))
 
@@ -70,7 +70,7 @@ def panel(slide, ctx):
             ctx.rect(i(), f"Badge {k + 1}", (x, 1900000, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Column text {k + 1}", (x, 2450000, 3300000, 3000000),
-                     [("[Starting point]" if k == 0 else "[Insight]", 2000, True)]
+                     [("[Starting point]" if k == 0 else "[Insight]", ctx.BODY[1], True)]
                      + [(f"[{w} line]", CAP, False, "tx2") for w in ("First", "Second", "Third")],
                      ppr=ctx.SPACED)]))
     ctx.add(slide, "".join(out))
@@ -82,14 +82,14 @@ def chart(slide, ctx):
     from pptx.enum.dml import MSO_THEME_COLOR
     from pptx.util import Pt
     ctx.add(slide, ctx.text(ctx.ids(), "Chart note", (ctx.M, 5300000, 7000000, 450000),
-                            [("[What the chart shows]", 2000)]))
+                            [("[What the chart shows]", ctx.BODY[1])]))
     data = CategoryChartData()
     data.categories = ["One", "Two", "Three"]
     data.add_series("Series", (3, 5, 4))
     frame = slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, ctx.M, 1800000, 7000000, 3400000, data)
     ch = frame.chart
     ch.has_legend = False
-    ch.font.size = Pt(14)
+    ch.font.size = Pt(ctx.CAPTION_PT / 100)
     ch.font.color.theme_color = MSO_THEME_COLOR.TEXT_1
     ch.value_axis.major_gridlines.format.line.color.theme_color = MSO_THEME_COLOR.BACKGROUND_2
     from .charts import _explicit, _transparent

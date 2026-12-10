@@ -15,6 +15,12 @@ def spacing(line=None, before=0, after=0):
                  f'<a:spcAft><a:spcPts val="{round(after * 100)}"/></a:spcAft>'
 
 
+def line(pt, size):
+    """An exact line height of at least PT points that is never shorter than its type, SIZE in hundredths of a
+    point: a larger scale grows the line instead of setting glyphs taller than it."""
+    return max(pt, -(-size // 100))
+
+
 def para(text, size, bold=False, color="tx1", ppr="", algn=None):
     p_pr = f'<a:pPr algn="{algn}">{ppr}</a:pPr>' if algn else (f"<a:pPr>{ppr}</a:pPr>" if ppr else "")
     return (f'<a:p>{p_pr}<a:r><a:rPr lang="en-US" sz="{size}"{BOLD if bold else ""}>'
@@ -24,7 +30,7 @@ def para(text, size, bold=False, color="tx1", ppr="", algn=None):
 
 def tbox(ctx, name, box, paras, anchor=None):
     """A text box (ctx.text's frame) holding these paragraphs, built with para()."""
-    xml = ctx.text(ctx.ids(), name, box, [("x", 1400)], anchor=anchor)
+    xml = ctx.text(ctx.ids(), name, box, [("x", ctx.CAPTION_PT)], anchor=anchor)
     return re.sub(r"(<a:lstStyle/>).*(</p:txBody>)", lambda m: m.group(1) + "".join(paras) + m.group(2), xml, flags=re.S)
 
 

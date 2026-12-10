@@ -143,7 +143,7 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name scheme colors of the master (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) |
 | `sizes.*` | `strip_pt`, `strip_muted_pct`, `display_number_pt`, `bullet_scale`, `cap_height`, `top_margin` |
 | `sizes.char_em` | optional, a number above 0 and at most 1: the em width the fit estimate gives every character and the gap between words, for a package whose type is fixed-width (`0.6` for a monospace font). Without it the estimate uses proportional widths (0.28 to 0.85 em by character class), so a long title in a monospace font can pass `deck check` and still overflow |
-| `code.*` | the code box: `font`, `em` (its advance per pt), and the roles of its `ground`, `text` and `key` |
+| `code.*` | the code box: `font`, optional `em` (the advance of every glyph per pt, for fixed-width code type), and the roles of its `ground`, `text` and `key`. Without `em` a code box is measured like any text instead of by its count of characters |
 | `code.syntax` | optional, needed by a code element with `lang`: a Pygments style name, or a map from Pygments token types (`Keyword`, `Literal.String`) to the package's color names; a token without an entry takes its nearest parent's, else `code.text` |
 | `styles.footer` | the footer, with `{title}` |
 | `styles.doc` | optional, whole when given: the doc template's style names `title`, `subtitle`, `heading` (with `{level}`), `bullet`, `number`, `quote`, `caption`, `table`, and `table_text_floor_pt`, the smallest size a table's text may have |
@@ -193,6 +193,11 @@ python3 packages/personal/build.py [DEST] --renders
 is that folder. The build never fetches the fonts. It checks the fonts and the libraries
 first, writes each flavor beside the old one and swaps it in when it is whole, so a build that
 fails leaves the committed package as it was. `DEST` defaults to the folder of `build.py`.
+
+`build.py` describes the package in a `brokkr.builder.Spec` and leaves the master, the kit, the
+templates and the fonts to the shared builder in `brokkr/builder/`, whose docstrings hold the
+interface; the kit's compositions live in `brokkr/compositions/`. Another package gets the same
+master and kit by writing its own Spec.
 
 `--renders` draws one PNG per composition into `library/renders/` through `brokkr deck render`,
 so it needs podman, the Document Builder and `pdftoppm`. A build keeps the renders that are

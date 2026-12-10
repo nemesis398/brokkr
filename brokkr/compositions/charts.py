@@ -106,7 +106,7 @@ def _labels(ctx, plot, color, position=None, fmt=None, bold=False):
 
 
 def _text(ctx, box, first, second):
-    return ctx.text(ctx.ids(), "Chart note", box, [(first, 2000, False, "tx1"), (second, ctx.CAPTION_PT, False, "tx2")],
+    return ctx.text(ctx.ids(), "Chart note", box, [(first, ctx.BODY[1], False, "tx1"), (second, ctx.CAPTION_PT, False, "tx2")],
                     ppr=ctx.SPACED)
 
 
@@ -127,7 +127,7 @@ def _data(series, categories=CATEGORIES):
 
 def _note_under(ctx, slide):
     ctx.add(slide, ctx.text(ctx.ids(), "Chart note", (ctx.M, 5250000, ctx.CW, 500000),
-                            [("[What the chart shows]", 2000, False, "tx1")]) + ctx.note())
+                            [("[What the chart shows]", ctx.BODY[1], False, "tx1")]) + ctx.note())
 
 
 def _accents(chart):

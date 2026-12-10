@@ -18,7 +18,7 @@ def _layers(n):
                 ctx.rect(i(), "Sheet", (M, y, CW, h), fill="bg2"),
                 ctx.rect(i(), "Bar", (M, y, 114300, h), fill=f"accent{k % 6 + 1}"),
                 ctx.text(i(), f"Layer text {k + 1}", (M + 300000, y, CW - 500000, h),
-                         titled(f"[Layer {k + 1}]", "[What it holds]"), anchor="ctr")]))
+                         titled(ctx, f"[Layer {k + 1}]", "[What it holds]"), anchor="ctr")]))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw
 
@@ -42,9 +42,9 @@ def _hub(n):
                 edge = hub[0] if side == 0 else hub[0] + hub_w
                 wires.append(line(i(), f"Spoke wire {k + 1}", (inner, centers[r]), (edge, mid_y + offsets[r])))
                 spokes.append(node(ctx, f"Spoke {k + 1}", (x, centers[r] - sh // 2, sw, sh),
-                                   titled(f"[Spoke {k + 1}]", "[What it does]"), bar=f"accent{k % 6 + 1}"))
+                                   titled(ctx, f"[Spoke {k + 1}]", "[What it does]"), bar=f"accent{k % 6 + 1}"))
         core = ctx.rect(i(), "Hub", hub, fill="accent1", geom="roundRect", algn="ctr", anchor="ctr",
-                        paras=titled("[Core]", "[What it serves]", "bg1"), ppr=ctx.SPACED)
+                        paras=titled(ctx, "[Core]", "[What it serves]", "bg1"), ppr=ctx.SPACED)
         ctx.add(slide, "".join(wires) + core + "".join(spokes) + ctx.note())
     return draw
 

@@ -8,7 +8,7 @@ from . import _textkit as tk
 
 TOP, BOTTOM, GAP = 1900000, 5650000, 200000
 WORDS = {3: "Three", 4: "Four", 5: "Five"}
-STEP_PT = {3: 2000, 4: 2000, 5: 1800}
+STEP_LEVEL = {3: 1, 4: 1, 5: 2}  # the step's body level by count
 
 
 def _bare(slide, ctx):
@@ -27,7 +27,7 @@ def checklist(n, width):
                 ctx.rect(i(), f"Checkbox {k + 1}", (M, y + (pitch - 360000) // 2, 360000, 360000), fill="bg2",
                          line="accent1"),
                 tk.tbox(ctx, f"Step text {k + 1}", (M + 650000, y, width - 650000, pitch),
-                        [tk.para(f"[Step {k + 1}]", STEP_PT[n], False, "tx1", tk.spacing(before=0)),
+                        [tk.para(f"[Step {k + 1}]", ctx.BODY[STEP_LEVEL[n]], False, "tx1", tk.spacing(before=0)),
                          tk.para("[Owner, due date]", CAP, False, "tx2", tk.spacing(before=2))], anchor="ctr")]))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw
@@ -41,7 +41,7 @@ def contact_card(slide, ctx):
         ctx.rect(i(), "Bar", (M, TOP, cw, 38100), fill="accent1"),
         ctx.rect(i(), "Portrait", (M + 300000, TOP + 330000, 1100000, 1100000), fill="accent1", geom="ellipse"),
         tk.tbox(ctx, "Name text", (M + 200000, TOP + 1700000, cw - 400000, 1500000),
-                [tk.para("[Name]", 2800, True, "tx1", tk.spacing(before=0)),
+                [tk.para("[Name]", ctx.QUOTE_PT, True, "tx1", tk.spacing(before=0)),
                  tk.para("[Role, organization]", CAP, False, "tx2", tk.spacing(before=6))])])
     x, pitch = M + cw + 600000, 1100000
     lines = []
@@ -50,7 +50,7 @@ def contact_card(slide, ctx):
         lines.append(ctx.group(i(), f"Way {k + 1}", [
             ctx.rect(i(), f"Marker {k + 1}", (x, y + 330000, 200000, 200000), fill="accent1"),
             tk.tbox(ctx, f"Way text {k + 1}", (x + 400000, y, ctx.CW - cw - 600000 - 400000, 860000),
-                    [tk.para(f"[{label} address]" if k != 1 else "[Phone number]", 2000, False, "tx1"),
+                    [tk.para(f"[{label} address]" if k != 1 else "[Phone number]", ctx.BODY[1], False, "tx1"),
                      tk.para(f"[{label}]", CAP, False, "tx2", tk.spacing(before=2))], anchor="ctr")]))
     ctx.add(slide, card + "".join(lines) + ctx.note())
 
@@ -65,11 +65,11 @@ def contact_two(slide, ctx):
             ctx.rect(i(), "Sheet", (x, TOP, cw, ch), fill="bg2"),
             ctx.rect(i(), "Bar", (x, TOP, cw, 38100), fill=("accent1", "accent2")[k]),
             tk.tbox(ctx, f"Name text {k + 1}", (x + 200000, TOP + 250000, cw - 400000, 1100000),
-                    [tk.para(f"[Name {k + 1}]", 2000, True, "tx1", tk.spacing(before=0)),
+                    [tk.para(f"[Name {k + 1}]", ctx.BODY[1], True, "tx1", tk.spacing(before=0)),
                      tk.para("[Role, organization]", CAP, False, "tx2", tk.spacing(before=4))]),
             ctx.rect(i(), "Rule", (x + 300000, TOP + 1500000, cw - 600000, 9525), fill="tx2"),
             tk.tbox(ctx, f"Reach text {k + 1}", (x + 200000, TOP + 1700000, cw - 400000, 1400000),
-                    [tk.para("[name@example.org]", 1600, False, "tx1", tk.spacing(before=0)),
+                    [tk.para("[name@example.org]", ctx.BODY[3], False, "tx1", tk.spacing(before=0)),
                      tk.para("[+00 000 000 000]", CAP, False, "tx2", tk.spacing(before=6))])]))
     ctx.add(slide, "".join(out) + ctx.note())
 

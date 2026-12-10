@@ -27,7 +27,7 @@ def dot(ctx, name, cx, cy, size=240000):
 def horizontal(n):
     def draw(slide, ctx):
         M, CW, y = ctx.M, ctx.CW, 2700000
-        pitch, size = CW // n, 2000 if n <= 4 else 1600
+        pitch, size = CW // n, ctx.BODY[1 if n <= 4 else 3]
         out = [ctx.rect(ctx.ids(), "Line", (M, y - 9525, CW, 19050), fill="tx2")]
         for k in range(n):
             x = M + k * pitch
@@ -42,7 +42,7 @@ def horizontal(n):
 def alternating(n):
     def draw(slide, ctx):
         M, CW, y = ctx.M, ctx.CW, 3800000
-        pitch, size = CW // n, 2000 if n <= 4 else 1600
+        pitch, size = CW // n, ctx.BODY[1 if n <= 4 else 3]
         wide = min(2 * pitch - 200000, 3000000)
         out = [ctx.rect(ctx.ids(), "Line", (M, y - 9525, CW, 19050), fill="tx2")]
         for k in range(n):
@@ -69,7 +69,7 @@ def vertical(n):
             y = top + k * pitch
             out.append(ctx.group(ctx.ids(), f"Milestone {k + 1}", [
                 dot(ctx, f"Dot {k + 1}", x, y + 150000, 300000),
-                milestone(ctx, f"Milestone text {k + 1}", (M + 600000, y, ctx.CW - 600000, pitch - 120000), k, 2000)]))
+                milestone(ctx, f"Milestone text {k + 1}", (M + 600000, y, ctx.CW - 600000, pitch - 120000), k, ctx.BODY[1])]))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw
 
@@ -86,7 +86,7 @@ def bars(n):
             out.append(ctx.group(ctx.ids(), f"Phase {k + 1}", [
                 ctx.rect(ctx.ids(), f"Band {k + 1}", (M, y, CW, pitch - 70000), fill="bg2"),
                 ctx.text(ctx.ids(), f"Phase text {k + 1}", (M + 100000, y + 20000, label, pitch - 110000),
-                         [(f"[Phase {k + 1}]", 2000 if n <= 4 else 1600, True),
+                         [(f"[Phase {k + 1}]", ctx.BODY[1 if n <= 4 else 3], True),
                           ("[What it delivers]", ctx.CAPTION_PT, False, "tx2")], anchor="ctr", ppr=ctx.SPACED),
                 ctx.rect(ctx.ids(), f"Bar {k + 1}", (left + area * a // 12, y + (pitch - 70000) // 2 - 150000,
                                                      area * (b - a) // 12, 300000), fill="accent1")]))

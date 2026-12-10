@@ -1,4 +1,5 @@
-"""The personal kit's compositions: one module per kind, found here and put in order.
+"""The kit's compositions, shared by every package the builder makes: one module per kind, found here and put
+in order.
 
 A module in this folder (its name not starting with an underscore) defines
 
@@ -22,12 +23,16 @@ and, optionally:
                every other placeholder but the title is removed, so a drawing sits on a clean slide
     hidden     True keeps the entry out of the skill's search, default False
 
-`ctx` (built by build.py, one per flavor) holds the master's measures and the drawing helpers; see Ctx
-in build.py. A module never imports build.py, it only uses ctx. A module's draw functions draw in the master's
-scheme colors (bg1 ground, tx1 text, bg2 panel, tx2 muted text, accent1 to accent6), JetBrains Mono through the
-theme, sizes from ctx's scale, inside ctx.M and ctx.M + ctx.CW, and below the title rule: y from 1800000
-to 5750000, with the source line at 5850000 and the footer from 6380000. Shapes whose name starts with
-Note, Sticker or Link are the kit's own and never come along to a deck.
+`ctx` (built by brokkr/builder/, one per flavor of a package) holds the master's measures, the type scale and
+the drawing helpers; see Ctx in brokkr/builder/kit.py. A module never imports the builder, it only uses ctx. A
+module's draw functions draw in the master's scheme colors (bg1 ground, tx1 text, bg2 panel, tx2 muted text,
+accent1 to accent6), the package's fonts through the theme (never a font name, never a hex color), inside
+ctx.M and ctx.M + ctx.CW, and below the title rule: y from 1800000 to 5750000, with the source line at 5850000
+and the footer from 6380000. Every text size is one of ctx's scale, never a number in the module: ctx.BODY[1]
+for a part's text, ctx.BODY[2] and ctx.BODY[3] where more parts leave less room (a step-down by count goes one
+body level deeper, never below the caption), ctx.CAPTION_PT for a detail, ctx.NUMBER_PT for a large number and
+ctx.QUOTE_PT for a large line, so a package's own scale reaches every run of its kit. Shapes whose name starts
+with Note, Sticker or Link are the kit's own and never come along to a deck.
 """
 import importlib
 import pkgutil

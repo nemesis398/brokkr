@@ -22,7 +22,7 @@ def _row(n):
                 wires.append(line(i(), f"Arrow {k}", (x - gap, MID_Y), (x, MID_Y), arrow=True))
             last = k == n - 1
             boxes.append(node(ctx, f"Step {k + 1}", (x, y, w, h),
-                              titled(f"[Step {k + 1}]", "[What happens]", "bg1" if last else "tx1"),
+                              titled(ctx, f"[Step {k + 1}]", "[What happens]", "bg1" if last else "tx1"),
                               bar=None if last else "accent1", fill="accent1" if last else "bg2", algn="ctr"))
         ctx.add(slide, "".join(wires + boxes) + ctx.note())
     return draw
@@ -34,13 +34,13 @@ def _branch(slide, ctx):
     gap = (CW - 3 * w) // 2
     xa, xb, xc = M, M + w + gap, M + 2 * (w + gap)
     top, low = 2750000, 4800000
-    start = node(ctx, "Start", (xa, MID_Y - 650000, w, 1300000), titled("[Start]", "[What comes in]"), algn="ctr")
+    start = node(ctx, "Start", (xa, MID_Y - 650000, w, 1300000), titled(ctx, "[Start]", "[What comes in]"), algn="ctr")
     decide = ctx.group(i(), "Decision", [ctx.rect(
         i(), "Decision box", (xb, MID_Y - 650000, w, 1300000), line="accent1", algn="ctr", anchor="ctr",
-        paras=titled("[Decision]", "[What is asked]"), ppr=ctx.SPACED)])
-    yes = node(ctx, "Outcome 1", (xc, top - 550000, w, 1100000), titled("[Outcome 1]", "[If yes]"), bar="accent3",
+        paras=titled(ctx, "[Decision]", "[What is asked]"), ppr=ctx.SPACED)])
+    yes = node(ctx, "Outcome 1", (xc, top - 550000, w, 1100000), titled(ctx, "[Outcome 1]", "[If yes]"), bar="accent3",
                algn="ctr")
-    no = node(ctx, "Outcome 2", (xc, low - 550000, w, 1100000), titled("[Outcome 2]", "[If no]"), bar="accent5",
+    no = node(ctx, "Outcome 2", (xc, low - 550000, w, 1100000), titled(ctx, "[Outcome 2]", "[If no]"), bar="accent5",
               algn="ctr")
     wires = [line(i(), "Arrow 1", (xa + w, MID_Y), (xb, MID_Y), arrow=True),
              line(i(), "Arrow 2", (xb + w, MID_Y), (xc, top), arrow=True),
@@ -71,7 +71,7 @@ def _loop(n):
                 start, end = ((ax + w // 2, ay + h), (bx + w // 2, by)) if by > ay else (
                     (ax + w // 2, ay), (bx + w // 2, by + h))
             wires.append(line(i(), f"Arrow {k + 1}", start, end, arrow=True))
-        boxes = [node(ctx, f"Step {k + 1}", (*spots[k], w, h), titled(f"[Step {k + 1}]", "[What happens]"),
+        boxes = [node(ctx, f"Step {k + 1}", (*spots[k], w, h), titled(ctx, f"[Step {k + 1}]", "[What happens]"),
                       bar=f"accent{k % 6 + 1}", algn="ctr") for k in range(n)]
         ctx.add(slide, "".join(wires + boxes) + ctx.note())
     return draw
