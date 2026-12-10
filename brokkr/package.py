@@ -38,6 +38,10 @@ NUMBERS = ("sizes.strip_pt", "sizes.strip_muted_pct", "sizes.display_number_pt",
 COUNTS = ("layouts.source_idx", "rules.max_elements")
 POSITIVE = ("rules.max_elements",)
 ICON_SOURCES = ("library", "any")
+# The colors of a master's theme a run may name (a:schemeClr): the display number's colors.
+SCHEME_COLORS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+                 "hlink", "folHlink")
+NUMBER_COLORS = ("roles.number_on_light", "roles.number_on_dark")
 # Keys that, when given, hold a list of names (layout names, shape name prefixes).
 NAME_LISTS = ("layouts.chapter", "layouts.agenda", "layouts.quote", "rules.named_layouts", "kits.furniture")
 # The language codes the builders know, with the tag each writes into the file it builds.
@@ -172,6 +176,11 @@ def _check(pkg):
         if (value is not None or key in REQUIRED) and not (
                 isinstance(value, list) and all(isinstance(v, str) and v for v in value)):
             raise PackageError(f"{MANIFEST}: {key} is a list of names, not {value!r}")
+    for key in NUMBER_COLORS:
+        value = pkg.get(key)
+        if not isinstance(value, str) or value not in SCHEME_COLORS:
+            raise PackageError(f"{MANIFEST}: {key} is a scheme color of the master ({', '.join(SCHEME_COLORS)}), "
+                               f"not {value!r}")
     footer = pkg.get("styles.footer")
     try:
         if not isinstance(footer, str):

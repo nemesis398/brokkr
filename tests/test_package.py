@@ -257,3 +257,16 @@ def test_lint_rules_load(tmp_path):
              "default_language": "en", "language": {"en": {"pronouns": ["it"], "abbreviations": ["e. g."]}}}
     pkg = pk.load(write(tmp_path, changed(rules=rules)))
     assert pkg.get("rules.language.en.pronouns") == ["it"]
+
+
+@pytest.mark.parametrize("key", ["number_on_light", "number_on_dark"])
+@pytest.mark.parametrize("value", ["night", "FF0000", "accent7", "tx3", "", 1, None, ["tx1"], 'tx1"/><a:b x="'])
+def test_a_number_color_that_is_no_scheme_color_is_refused_by_key(tmp_path, key, value):
+    with pytest.raises(pk.PackageError, match=f"design.yaml: roles.{key} is a scheme color"):
+        pk.load(write(tmp_path, changed(roles={key: value})))
+
+
+@pytest.mark.parametrize("value", ["bg1", "tx1", "bg2", "tx2", "accent1", "accent6", "hlink", "folHlink"])
+def test_every_scheme_color_is_a_number_color(tmp_path, value):
+    pkg = pk.load(write(tmp_path, changed(roles={"number_on_light": value, "number_on_dark": value})))
+    assert pkg.get("roles.number_on_light") == value
