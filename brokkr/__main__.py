@@ -6,6 +6,7 @@
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
+    python3 -m brokkr palette [--package DIR] [--out FILE]   (diagram profile for galdr's diagram skill)
 
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
@@ -13,7 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, sheet
+from . import deck, doc, palette, sheet
 from .package import PackageError, discover
 
 
@@ -33,6 +34,9 @@ def _parser():
             c.add_argument("--package", metavar="DIR")
             for a in args:
                 c.add_argument(a)
+    pal = tools.add_parser("palette", help="the package's diagram palette as a diagram-skill profile")
+    pal.add_argument("--package", metavar="DIR")
+    pal.add_argument("--out", metavar="FILE")
     return p
 
 
@@ -57,6 +61,9 @@ def _office(a):
 def main(argv=None):
     a = _parser().parse_args(argv)
     try:
+        if a.tool == "palette":
+            print(palette.write(discover(a.package), a.out))
+            return 0
         deck.use(discover(a.package))
         if a.tool != "deck":
             return _office(a)
