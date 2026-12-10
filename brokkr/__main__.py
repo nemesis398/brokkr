@@ -6,6 +6,7 @@
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
+    python3 -m brokkr icons [--package DIR] SOURCE OUT_DIR [--set web,pwa,android,ios]
 
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
@@ -13,7 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, sheet
+from . import deck, doc, icons, sheet
 from .package import PackageError, discover
 
 
@@ -33,6 +34,11 @@ def _parser():
             c.add_argument("--package", metavar="DIR")
             for a in args:
                 c.add_argument(a)
+    ic = tools.add_parser("icons", help="web, PWA, Android and iOS icons from one square source")
+    ic.add_argument("--package", metavar="DIR")
+    ic.add_argument("--set", default=",".join(icons.SETS), help="comma separated: " + ", ".join(icons.SETS))
+    ic.add_argument("source")
+    ic.add_argument("out_dir")
     return p
 
 
@@ -58,6 +64,11 @@ def main(argv=None):
     a = _parser().parse_args(argv)
     try:
         deck.use(discover(a.package))
+        if a.tool == "icons":
+            for p in icons.export(deck.package(), Path(a.source), Path(a.out_dir),
+                                  [x for x in a.set.split(",") if x]):
+                print(p)
+            return 0
         if a.tool != "deck":
             return _office(a)
         if a.cmd == "build":
@@ -73,7 +84,7 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
-    except (deck.DeckError, doc.DocError, sheet.SheetError, PackageError, FileNotFoundError) as e:
+    except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
 
