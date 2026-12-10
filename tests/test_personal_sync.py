@@ -154,7 +154,7 @@ def test_tokens_and_decisions_from_a_fake_tree(fake, tmp_path):
     assert t["accent"]["allowed"] == ["mauve", "teal"] and t["accent"]["refused"] == ["red", "peach"]
     md = (out / "DECISIONS.md").read_text()
     assert "`docs/style.md:" in md and "`modules/theme/palette.nix:4`" in md
-    assert "| `brand.colors.mauve` |" in md and "today" in md and "E2" in md
+    assert "| `brand.colors.mauve` |" in md and "today" in md and "waits for the master |" in md
 
 
 def test_accent_parameter(fake, tmp_path):

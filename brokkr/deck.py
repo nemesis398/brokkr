@@ -86,7 +86,7 @@ def _layouts_of(kind):
     named = package().get(f"layouts.{kind}", None)
     return set(named) if named else {package().get(f"layouts.types.{kind}.name", None)} - {None}
 
-# Morph as PowerPoint writes it (C1, docs/morph-test.md), with a fade as the fallback;
+# Morph as PowerPoint writes it, with a fade as the fallback;
 # 0.7 s, fast, so the move carries the eye and does not hold up the talk.
 MORPH = (
     '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '

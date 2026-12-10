@@ -25,6 +25,11 @@ python3 skills/presentation/lint.py lint --package DIR deck.yaml
 Without `--package`, brokkr takes `BROKKR_PACKAGE`, then the nearest directory above
 its own copy that holds a `design.yaml` (for a package that vendors brokkr).
 
+A code element (`code: true` in `deck.yaml`) takes `lang`, a Pygments lexer name, for
+syntax colors from the package's `code.syntax`; `image: true` renders it with Charm's
+`freeze` as a picture, the SVG embedded with a PNG fallback like a pictogram
+(`lang: ansi` hands terminal output with its own colors over as it is).
+
 `render` and the morph check run the ONLYOFFICE document builder in a container with
 no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 `~/Work/onlyoffice-documentbuilder-10.0.0`), `BROKKR_IMAGE` the image it runs in
@@ -34,6 +39,9 @@ no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 
 A missing key is refused by name when the package loads. Paths are relative to the
 package root, or start at a variable (`$NAME/...`), whose default the `env` mapping gives.
+
+The manifest is trusted like code: brokkr reads every file it names, and its paths may
+leave the package (`../`, an absolute path, a variable). Use only a package you trust.
 
 | Key | Holds |
 | --- | --- |
@@ -45,9 +53,10 @@ package root, or start at a variable (`$NAME/...`), whose default the `env` mapp
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |
 | `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
-| `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name theme colors |
+| `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name scheme colors of the master (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) |
 | `sizes.*` | `strip_pt`, `strip_muted_pct`, `display_number_pt`, `bullet_scale`, `cap_height`, `top_margin` |
 | `code.*` | the code box: `font`, `em` (its advance per pt), and the roles of its `ground`, `text` and `key` |
+| `code.syntax` | optional, needed by a code element with `lang`: a Pygments style name, or a map from Pygments token types (`Keyword`, `Literal.String`) to the package's color names; a token without an entry takes its nearest parent's, else `code.text` |
 | `styles.footer` | the footer, with `{title}` |
 | `styles.doc` | optional, whole when given: the doc template's style names `title`, `subtitle`, `heading` (with `{level}`), `bullet`, `number`, `quote`, `caption`, `table`, and `table_text_floor_pt`, the smallest size a table's text may have |
 | `styles.sheet` | optional, whole when given: the sheet template's named cell styles `title`, `subtitle`, `info`, `head`, `total`; `total_label`, the text in the total row; and `columns`, per column type (`text`, `int`, `number`, `euro`, `percent`, `date`) a `{style, format}` with an optional number format |
@@ -72,8 +81,16 @@ sheet templates from python-docx's and openpyxl's defaults.
 python3 -m pytest -q
 ```
 
-They need python-pptx, python-docx, openpyxl, PyYAML and pdftoppm (poppler); the render
-tests need the builder.
+They need python-pptx, python-docx, openpyxl, PyYAML, lxml, Pillow, cairosvg and Pygments,
+Charm's `freeze` for the code images, and pdftoppm (poppler); the render tests need the
+builder. With Nix:
+
+```sh
+nix shell nixpkgs#poppler-utils nixpkgs#charm-freeze -c nix shell --impure --expr \
+  'let p = (builtins.getFlake "nixpkgs").legacyPackages.x86_64-linux; in p.python3.withPackages (ps: [
+    ps.pytest ps.python-pptx ps.pyyaml ps.openpyxl ps.python-docx ps.lxml ps.pillow ps.cairosvg ps.pygments ])' \
+  -c python3 -m pytest -q
+```
 
 ## License
 

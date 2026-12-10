@@ -57,7 +57,7 @@ class Tree:
                 return m, n
         raise SyncError(f"{rel}: no line for {what} (pattern {pattern!r})")
 
-    def put(self, key, value, rel, line, consumer="E2"):
+    def put(self, key, value, rel, line, consumer="master"):
         node = self.tokens
         *path, last = key.split(".")
         for p in path:
@@ -280,7 +280,7 @@ def sync(root, accent="mauve"):
     return t
 
 
-CONSUMED = {"today": "today (brand.colors, read by Package.color)", "E2": "waits for the master (E2)"}
+CONSUMED = {"today": "today (brand.colors, read by Package.color)", "master": "waits for the master"}
 
 
 def decisions_md(t, accent):
