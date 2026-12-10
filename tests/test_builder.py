@@ -350,6 +350,16 @@ def test_the_page_heading_role_colors_every_heading(built, restyled):
     assert [_color(_doc_style(restyled, f"Heading{n}")) for n in (1, 2, 3)] == ["123456"] * 3
 
 
+@pytest.mark.parametrize("role", ["heading", "title_rule"])
+@pytest.mark.parametrize("bad", ["123456", "#12345", "#12345g", '#123456"/><w:x', "red", 123456, None])
+def test_an_optional_page_role_that_is_no_hex_color_is_refused_by_key(role, bad):
+    spec = serif.spec()
+    spec.flavors[0].page[role] = bad
+    with pytest.raises(ValueError, match=rf"page\.{role} is a color like #RRGGBB") as err:
+        spec.check()
+    assert "\n" not in str(err.value)
+
+
 def test_the_title_rule_role_draws_a_rule_under_the_doc_title(built, restyled):
     assert "<w:pBdr>" not in _doc_style(built / "paper", "Title")
     border = re.search(r"<w:pBdr><w:bottom ([^>]*)/></w:pBdr>", _doc_style(restyled, "Title"))

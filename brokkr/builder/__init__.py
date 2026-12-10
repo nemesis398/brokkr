@@ -31,6 +31,7 @@ from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositio
 from .master import build_master, layouts, theme_colors
 from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
+from ..package import PackageError, hex_color
 
 THEME_SLOTS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
                "hlink", "folHlink")
@@ -169,6 +170,13 @@ class Spec:
             missing = [k for k in THEME_SLOTS if k not in fl.theme] + [k for k in PAGE_ROLES if k not in fl.page]
             if missing:
                 raise ValueError(f"{self.name}-{fl.name}: the flavor's theme and page lack {missing}")
+            for role in OPTIONAL_PAGE_ROLES:  # they reach a style's XML attribute, so they pass the check every color passes
+                if role in fl.page:
+                    try:
+                        hex_color(fl.page[role], f"page.{role}")
+                    except PackageError:
+                        raise ValueError(f"{self.name}-{fl.name}: page.{role} is a color like #RRGGBB, "
+                                         f"not {fl.page[role]!r}") from None
             if fl.title_slot not in THEME_SLOTS:
                 raise ValueError(f"{self.name}-{fl.name}: the title slot {fl.title_slot!r} is not one of {THEME_SLOTS}")
             if self.design is None:
