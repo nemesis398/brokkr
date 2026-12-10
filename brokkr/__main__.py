@@ -7,13 +7,15 @@
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
 
+    python3 -m brokkr signature [--package DIR] PERSON.yaml OUT_DIR   (a filled, checked mail signature)
+
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
 import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, sheet
+from . import deck, doc, sheet, signature
 from .package import PackageError, discover
 
 
@@ -33,6 +35,10 @@ def _parser():
             c.add_argument("--package", metavar="DIR")
             for a in args:
                 c.add_argument(a)
+    c = tools.add_parser("signature", help="a mail signature from the package's template and a person file")
+    c.add_argument("--package", metavar="DIR")
+    c.add_argument("person")
+    c.add_argument("out_dir")
     return p
 
 
@@ -57,6 +63,10 @@ def _office(a):
 def main(argv=None):
     a = _parser().parse_args(argv)
     try:
+        if a.tool == "signature":
+            for p in signature.build(discover(a.package), Path(a.person), Path(a.out_dir)):
+                print(p)
+            return 0
         deck.use(discover(a.package))
         if a.tool != "deck":
             return _office(a)
@@ -73,7 +83,7 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
-    except (deck.DeckError, doc.DocError, sheet.SheetError, PackageError, FileNotFoundError) as e:
+    except (deck.DeckError, doc.DocError, sheet.SheetError, signature.SignatureError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
 
