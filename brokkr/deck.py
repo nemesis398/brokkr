@@ -6,7 +6,8 @@ master, and every design value the code needs comes from the package's design.ya
 Three element keys are the exceptions, each taken from the package: `icon` draws a
 pictogram from the package's pictogram index (light or dark by the ground under it),
 `code: true` sets the text in a box in the package's code colors and font at the
-master's body size, and `emphasis: number` sets a short number at the package's
+master's body size (with `lang:`, token by token in the package's syntax theme; with
+`image: true`, as an image rendered by Charm's freeze, see code.py), and `emphasis: number` sets a short number at the package's
 display-number size. A text that does not fit at the template's size is refused,
 never shrunk.
 Motion is written as XML: `click: true` fades an element in on its own click (`click:
@@ -38,12 +39,13 @@ import copy
 
 import yaml
 
+from . import code as codelib
 from . import morph_test
 from .package import LANGUAGES, PackageError, discover
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
 SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
-ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click"}
+ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click", "lang", "image"}
 EMPHASES = {"number"}
 # A short number: digits with separators, an optional sign or comparison before and a
 # unit after ("340+", "90 %", "22.000+", "4,5", "< 5 min"), ten characters at most.
@@ -232,7 +234,8 @@ def _element(el, where):
         raise DeckError(f"{where}: emphasis is 'number' (a short number set large), nothing else")
     if code and (icon or emphasis or detail):
         raise DeckError(f"{where}: a code element carries no icon, emphasis or detail; give them their own element")
-    _plain(el["text"], where, "text", allow="\n" if code else "")
+    lang, image = _code_kind(el, code, where)
+    _plain(el["text"], where, "text", allow="\n\x1b" if lang == codelib.ANSI else "\n" if code else "")
     details = [] if detail is None else [detail] if isinstance(detail, str) else detail
     for d in details:
         _plain(d, where, "detail")
@@ -241,7 +244,32 @@ def _element(el, where):
         raise DeckError(f"{where}: emphasis 'number' sets a short number (like 340+ or 90 %), not {text!r}; "
                         f"put the words in its detail")
     return {"text": text, "level": level, "slot": slot, "detail": details, "slot_given": "slot" in el,
-            "icon": icon, "code": code, "emphasis": emphasis, "click": click}
+            "icon": icon, "code": code, "emphasis": emphasis, "click": click, "lang": lang, "image": image}
+
+
+def _code_kind(el, code, where):
+    """(lang, image) of an element: lang a Pygments lexer name (or 'ansi' for terminal output
+    with its own colors, image only), image true for freeze's picture; both for code only."""
+    lang, image = el.get("lang"), el.get("image", False)
+    if lang is not None and not code:
+        raise DeckError(f"{where}: lang belongs to a code element (code: true)")
+    if "image" in el and not code:
+        raise DeckError(f"{where}: image belongs to a code element (code: true)")
+    if not isinstance(image, bool):
+        raise DeckError(f"{where}: image is true or false")
+    if lang is None:
+        return None, image
+    if not isinstance(lang, str) or not lang.strip():
+        raise DeckError(f"{where}: lang is a Pygments lexer name like yaml, python, bash or console")
+    if lang == codelib.ANSI and not image:
+        raise DeckError(f"{where}: lang {codelib.ANSI} is terminal output with its own colors; it needs image: true")
+    try:
+        if lang != codelib.ANSI:
+            codelib.lexer(lang)
+            codelib.syntax(package())
+    except codelib.CodeError as e:
+        raise DeckError(f"{where}: {e}") from None
+    return lang, image
 
 
 def validate(data):
@@ -517,7 +545,8 @@ def _fill_slots(slide, phs, by_slot, where, lang, chapter, steps, used):
                     steps[i] = [(phs[idx]._element, (paras.index(own[0]._p), paras.index(own[-1]._p)))]
         after = None
         for i, el in codes:
-            box = _code_box(slide, phs[idx], el, lang, where, below_text=bool(texts), after=after)
+            draw = _code_image if el["image"] else _code_box
+            box = draw(slide, phs[idx], el, lang, where, below_text=bool(texts), after=after)
             _, y, _, cy = _box(box)
             after = y + cy
             if el["click"]:
@@ -846,9 +875,30 @@ def _code_size(lines, size_pt):
     return width + 2 * CODE_INSET, len(lines) * size_pt * 1.2 * EMU_PER_PT + 2 * CODE_INSET
 
 
+def _code_lines(el):
+    """[[(text, hex)]] per line of a code element: with lang, each token in the package's
+    syntax theme; without, the text color with keys in the key color."""
+    if el.get("lang"):
+        return codelib.runs(el["text"], el["lang"], package())
+    white, key = (package().color(package().get(f"code.{k}")) for k in ("text", "key"))
+    return [[(text, key if is_key else white) for text, is_key in _code_runs(line)]
+            for line in el["text"].split("\n")]
+
+
+def _code_top(ph, below_text, after):
+    """Where a code box or image starts: the top of the slot, under the slot's text, or
+    under the code that ends at `after`."""
+    if after is not None:
+        return after + CODE_GAP
+    if below_text:
+        return ph.top + _insets(ph)["tIns"] + int((_text_total(ph) or 0) * EMU_PER_PT) + CODE_GAP
+    return ph.top
+
+
 def _code_box(slide, ph, el, lang, where, below_text, after=None):
     """The code element in a box across its slot, in the package's code ground, font and
-    text color at the master's body size, keys in its key color. It starts at the top of the slot, under the slot's
+    text color at the master's body size, keys in its key color (with lang, each token in
+    the syntax theme's color). It starts at the top of the slot, under the slot's
     text when the slot has text before it, or under the code box that ends at `after`,
     and must end inside the slot. Returns the box."""
     from xml.sax.saxutils import escape
@@ -861,23 +911,19 @@ def _code_box(slide, ph, el, lang, where, below_text, after=None):
         longest = max(len(line) for line in lines)
         raise DeckError(f"{where}: a code line of {longest} characters does not fit its slot at {sz / 100:g} pt; "
                         f"shorten it or break it")
-    top = ph.top
-    if after is not None:
-        top = after + CODE_GAP
-    elif below_text:
-        top += _insets(ph)["tIns"] + int((_text_total(ph) or 0) * EMU_PER_PT) + CODE_GAP
+    top = _code_top(ph, below_text, after)
     if top + need_h > ph.top + ph.height:
         raise DeckError(f"{where}: {len(lines)} lines of code do not fit their slot at {sz / 100:g} pt; shorten it")
     code = package().get("code")
-    white, key, ground = (package().color(code[k]) for k in ("text", "key", "ground"))
+    white, ground = (package().color(code[k]) for k in ("text", "ground"))
     # pitchFamily 49 (fixed pitch, modern) lets a player without the font pick another monospace font
     face = escape(code["font"], {'"': "&quot;"})
     font = f'<a:latin typeface="{face}" pitchFamily="49"/><a:cs typeface="{face}" pitchFamily="49"/>'
     paras = []
-    for line in lines:
+    for line in _code_lines(el):
         runs = "".join(f'<a:r><a:rPr lang="{lang}" sz="{sz}" b="0" dirty="0"><a:solidFill><a:srgbClr '
-                       f'val="{key if is_key else white}"/></a:solidFill>{font}</a:rPr>'
-                       f'<a:t>{escape(text)}</a:t></a:r>' for text, is_key in _code_runs(line))
+                       f'val="{color}"/></a:solidFill>{font}</a:rPr>'
+                       f'<a:t>{escape(text)}</a:t></a:r>' for text, color in line)
         paras.append(f'<a:p><a:pPr marL="0" indent="0" algn="l"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc>'
                      f'<a:spcBef><a:spcPts val="0"/></a:spcBef><a:spcAft><a:spcPts val="0"/></a:spcAft>'
                      f'<a:buNone/></a:pPr>{runs}<a:endParaRPr lang="{lang}" sz="{sz}" b="0" dirty="0">'
@@ -897,8 +943,68 @@ def _code_box(slide, ph, el, lang, where, below_text, after=None):
     return box
 
 
+CODE_IMAGE_DPI = 200  # the code image's PNG fallback: sharp on a slide shown at 200 dpi
+
+
+def _code_image(slide, ph, el, lang, where, below_text, after=None):
+    """The code element as Charm's freeze draws it: a window in the package's code ground
+    and font, the code at the master's body size in the syntax theme's colors (terminal
+    output in its own ANSI colors), embedded like a pictogram, its SVG with a PNG fallback.
+    It starts where a code box would and must fit its slot at that size. Returns the picture."""
+    from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+    from pptx.opc.package import Part
+    from pptx.oxml import parse_xml
+    from pptx.oxml.ns import nsdecls
+    sz = _master_body_size(slide)
+    source = el["text"] if el["lang"] == codelib.ANSI else codelib.to_ansi(_code_lines(el))
+    try:
+        svg, w, h = codelib.freeze_svg(source, package(), sz / 100, CODE_INSET / EMU_PER_PT)
+    except codelib.CodeError as e:
+        raise DeckError(f"{where}: {e}") from None
+    cx, cy = int(round(w * EMU_PER_PT)), int(round(h * EMU_PER_PT))
+    lines = el["text"].split("\n")
+    if cx > ph.width:
+        raise DeckError(f"{where}: the code image of {max(len(line) for line in lines)} characters a line does "
+                        f"not fit its slot at {sz / 100:g} pt; shorten it or break it")
+    top = _code_top(ph, below_text, after)
+    if top + cy > ph.top + ph.height:
+        raise DeckError(f"{where}: the code image of {len(lines)} lines does not fit its slot at {sz / 100:g} pt; "
+                        f"shorten it")
+    scale = CODE_IMAGE_DPI / 72
+    try:
+        png = codelib.png(svg, int(round(w * scale)), int(round(h * scale)))
+    except codelib.CodeError as e:
+        raise DeckError(f"{where}: {e}") from None
+    part = slide.part
+    _, png_rid = part.get_or_add_image_part(io.BytesIO(png))
+    svg_rid = part.relate_to(Part(part.package.next_partname("/ppt/media/image%d.svg"), "image/svg+xml",
+                                  part.package, svg), RT.IMAGE)
+    sid = _next_id(slide)
+    pic = parse_xml(
+        f'<p:pic {nsdecls("p", "a", "r")}><p:nvPicPr><p:cNvPr id="{sid}" name="Code image {sid}"><a:extLst>'
+        f'<a:ext uri="{CODE_URI}"><bc:code xmlns:bc="{CODE_NS}"/></a:ext></a:extLst></p:cNvPr>'
+        f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+        f'<p:blipFill><a:blip r:embed="{png_rid}"><a:extLst><a:ext uri="{SVG_URI}">'
+        f'<asvg:svgBlip xmlns:asvg="{ASVG}" r:embed="{svg_rid}"/></a:ext></a:extLst></a:blip>'
+        f'<a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        f'<p:spPr><a:xfrm><a:off x="{ph.left}" y="{top}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+    slide.shapes._spTree.append(pic)
+    return pic
+
+
 def _is_code(shape):
     return _is_marked(shape, CODE_URI)
+
+
+def _in_code(el):
+    """Whether an element sits inside a code box the builder drew."""
+    return any(_is_marked(_Shape(sp), CODE_URI) for sp in el.iterancestors(f"{P}sp"))
+
+
+class _Shape:  # the one attribute _is_marked reads
+    def __init__(self, el):
+        self._element = el
 
 
 def _code_fits(shape):
@@ -1945,6 +2051,7 @@ def check_pptx(pptx: Path) -> list:
     if have != want:
         problems.append(f"theme colors differ from the package's tokens: {have}")
     allowed = token_colors()
+    syntax_colors = codelib.colors(package())  # a Pygments style's colors, inside code boxes only
     floor = _template_floor(prs)
     names = {l["name"] for l in tokens()["layouts"]}
     master_layouts = list(prs.slide_masters[0].slide_layouts)
@@ -1954,7 +2061,8 @@ def check_pptx(pptx: Path) -> list:
             problems.append(f"{where}: layout {slide.slide_layout.name!r} is not a layout of the package's master")
         for el in slide._element.iter():
             tag = el.tag.split("}")[-1] if isinstance(el.tag, str) else ""
-            if tag == "srgbClr" and el.get("val", "").upper() not in allowed:
+            if (tag == "srgbClr" and el.get("val", "").upper() not in allowed
+                    and not (el.get("val", "").upper() in syntax_colors and _in_code(el))):
                 problems.append(f"{where}: color #{el.get('val')} is not in the package's tokens")
             elif tag in ("sysClr", "prstClr", "scrgbClr", "hslClr"):
                 problems.append(f"{where}: color {tag} is not a token color")

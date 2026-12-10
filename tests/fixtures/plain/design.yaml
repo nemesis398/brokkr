@@ -43,6 +43,15 @@ code:
   ground: ground
   text: on_ground
   key: accent_soft
+  # code.syntax colors a code element with `lang` token by token: a Pygments style name, or
+  # a map from Pygments token types to the package's color names (roles or brand colors).
+  syntax:
+    Keyword: accent_soft
+    Name.Tag: accent_soft
+    Name.Builtin: accent_soft
+    Literal.String: signal
+    Literal.Number: signal
+    Comment: signal
 styles:
   footer: "Plain | {title}"
   doc:
