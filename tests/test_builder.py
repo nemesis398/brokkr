@@ -267,3 +267,49 @@ def test_the_fonts_folder_holds_the_serif_and_the_display_font(built):
     names = sorted(p.name for p in (built / "paper" / "fonts").iterdir())
     assert names == sorted(serif.FONT_FILES)
     assert load(built / "paper").get("artifact.embed_fonts", False) is False  # no license carried, none embedded
+
+# --- what a package may restyle ------------------------------------------------------------
+
+TITLE_PH = re.compile(r'<p:ph type="(?:title|ctrTitle)"')
+
+
+def _shapes(xml):
+    return re.findall(r"<p:sp>.*?</p:sp>", xml, re.S)
+
+
+@pytest.fixture(scope="module")
+def restyled(tmp_path_factory):
+    """The paper flavor with its slide titles in tx2."""
+    spec = serif.spec(SERIF_DIR)
+    fl = spec.flavor("paper")
+    fl.title_slot = "tx2"
+    return builder.build_flavor(tmp_path_factory.mktemp("restyled") / "paper", spec, "paper")
+
+
+def test_a_title_slot_outside_the_theme_is_refused():
+    spec = serif.spec()
+    spec.flavors[0].title_slot = "dk3"
+    with pytest.raises(ValueError, match="dk3"):
+        spec.check()
+
+
+def test_the_title_slot_colors_every_title(restyled):
+    with zipfile.ZipFile(restyled / "master.pptx") as z:
+        master = z.read("ppt/slideMasters/slideMaster1.xml").decode()
+        style = re.search(r"<p:titleStyle>.*?</p:titleStyle>", master, re.S).group(0)
+        assert re.findall(r'<a:schemeClr val="(\w+)"/>', style) == ["tx2"]
+        titles = 0
+        for name in z.namelist():
+            if re.fullmatch(r"ppt/slideLayouts/slideLayout\d+\.xml", name):
+                for sp in _shapes(z.read(name).decode()):
+                    if TITLE_PH.search(sp):
+                        titles += 1
+                        own = re.findall(r'<a:schemeClr val="(\w+)"/>', sp)
+                        assert own in ([], ["bg1"]), (name, own)  # the master's tx2, or bg1 on an accent ground
+        assert titles >= 20
+    with zipfile.ZipFile(restyled / "kits" / "serif.pptx") as z:
+        for name in z.namelist():
+            if re.fullmatch(r"ppt/slides/slide\d+\.xml", name):
+                for sp in _shapes(z.read(name).decode()):
+                    if TITLE_PH.search(sp):
+                        assert "schemeClr" not in sp and "srgbClr" not in sp, name  # it takes the layout's

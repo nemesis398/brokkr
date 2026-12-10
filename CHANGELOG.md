@@ -16,6 +16,9 @@
   fixed-width body font; a proportional body font gets none.
 - `builder.Fonts.cap_height`: the body font's cap height, which the builder's default `design.yaml`
   writes as `sizes.cap_height` and needs; it no longer assumes 0.73.
+- `builder.Flavor.title_slot`: the theme slot the master's title style takes, so every slide title
+  on the ground is set in it (a title on an accent band or ground stays `bg1`). Default `tx1`, as
+  before.
 
 ## 0.3.0 - 2026-12-10
 

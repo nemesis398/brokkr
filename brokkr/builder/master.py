@@ -183,7 +183,7 @@ def _master_shapes(t):
                      '<a:rPr lang="en-US"/><a:t>&#8249;#&#8250;</a:t></a:fld></a:p>'))
 
 
-def _tx_styles(spec):
+def _tx_styles(spec, flavor):
     s = spec.scale
     bullet_font = spec.fonts.body
 
@@ -195,7 +195,7 @@ def _tx_styles(spec):
         return (f'<a:lvl{n + 1}pPr{pad} algn="l" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" '
                 f'hangingPunct="1">{ppr_extra}{bu}<a:defRPr sz="{sz}"{BOLD if bold else ""} '
                 f'kern="1200">{_fill(color)}{_FONT_REF}</a:defRPr></a:lvl{n + 1}pPr>')
-    title = ('<p:titleStyle>' + lvl(0, s.hp(s.title), bullet=False, bold=True,
+    title = ('<p:titleStyle>' + lvl(0, s.hp(s.title), bullet=False, bold=True, color=flavor.title_slot,
                                     ppr_extra='<a:lnSpc><a:spcPct val="100000"/></a:lnSpc>'
                                               '<a:spcBef><a:spcPct val="0"/></a:spcBef>')
              .replace(_FONT_REF, _FONT_REF.replace("mn", "mj")) + '</p:titleStyle>')
@@ -253,7 +253,7 @@ def build_master(dest, spec, flavor):
         tree.remove(sp)
     for el in parse_xml(f"<p:spTree {NS}>{_master_shapes(_sizes(spec))}</p:spTree>"):
         tree.append(el)
-    root.replace(root.find(f"{P}txStyles"), parse_xml(_tx_styles(spec)))
+    root.replace(root.find(f"{P}txStyles"), parse_xml(_tx_styles(spec, flavor)))
     ids = root.find(f"{P}sldLayoutIdLst")
     rids = [e.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id") for e in ids]
     made = layouts(spec)

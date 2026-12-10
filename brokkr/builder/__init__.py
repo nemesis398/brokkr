@@ -111,6 +111,8 @@ class Flavor:
              and optionally panel (the code ground) and muted
     scheme   the theme's color scheme name; default "<spec.title> <Name>"
     palette  {name: "#hex"}: the flavor's named colors, handed to compositions as ctx.palette
+    title_slot   the theme slot of the master's title style, which every slide title takes that sits on the
+             ground (a title on an accent band or ground stays bg1); default tx1
     """
     name: str
     dark: bool
@@ -120,6 +122,7 @@ class Flavor:
     roles: dict = field(default_factory=dict)
     scheme: Optional[str] = None
     palette: dict = field(default_factory=dict)
+    title_slot: str = "tx1"
 
 
 @dataclass
@@ -164,6 +167,8 @@ class Spec:
             missing = [k for k in THEME_SLOTS if k not in fl.theme] + [k for k in PAGE_ROLES if k not in fl.page]
             if missing:
                 raise ValueError(f"{self.name}-{fl.name}: the flavor's theme and page lack {missing}")
+            if fl.title_slot not in THEME_SLOTS:
+                raise ValueError(f"{self.name}-{fl.name}: the title slot {fl.title_slot!r} is not one of {THEME_SLOTS}")
             if self.design is None:
                 missing = [k for k in DESIGN_ROLES if k not in fl.roles]
                 if missing:
