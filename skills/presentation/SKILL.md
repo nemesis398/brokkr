@@ -138,10 +138,11 @@ makes a deck stiff.
 | a comparison: before and after, with and without | a kit slide tagged for comparisons |
 | levels, layers or a structure that builds up | a kit slide tagged for hierarchies or architectures |
 | several numbers | a kit slide tagged for figures |
+| a trend or a comparison in numbers | a kit slide holding a chart, its data from `chart:` |
 | two or three equal parts | `two-content`, `three-content` |
 | one number or one name beside a short list | a layout with a side panel, where the package has one |
 | one sentence that carries the chapter | a slide that is that sentence: `quote` |
-| a screenshot or a photo | an image layout, the picture placed by hand |
+| a screenshot or a photo | an image layout, the picture from `picture:` |
 
 The package's notes name its tags and its layouts. Search the library index
 (`paths.library_index` in `design.yaml`) by tag and look at the kit's render
@@ -207,6 +208,36 @@ panel, is built as `type: title-only` with `library:` and that `layout:`.
 `deck fields` lists the panel after the drawn fields; elements with `slot:` set
 to its number fill it like a content slot, so `icon`, `code` and `emphasis`
 work there.
+
+### Charts and pictures
+
+Two slide keys bring data and pictures in; neither counts toward the element
+limit.
+
+- `chart:` replaces the data of the chart a kit composition brought, in the
+  chart and in its embedded workbook. `categories` is a list of strings (quote
+  a year: `["2024", "2025"]`), `series` a list of `name` and `values`, one
+  number per category. The chart keeps the kit's type and colors, the values
+  take the number format of the kit's first series, and a series added takes
+  the look of the kit's last one. A slide with more than one chart names the
+  shape in `chart.name`. A slide with no chart, an XY or bubble chart, or a
+  chart linked to an outside workbook is refused.
+- `picture:` fills the layout's picture placeholder with a PNG, JPEG or SVG
+  file, its path relative to `deck.yaml`, cropped to fill and never
+  distorted. A layout with more than one picture placeholder takes
+  `{path: ..., slot: N}`, N counted in reading order.
+
+```yaml
+- type: title-only
+  claim: Builds grew in spring.
+  library: basics#12
+  elements: [Builds per week]
+  chart:
+    categories: [Jan, Feb, Mar, Apr]
+    series:
+      - {name: Builds, values: [12, 18, 15, 21]}
+      - {name: Failures, values: [3, 2, 4, 1.5]}
+```
 
 ## 6. deck.yaml
 
@@ -302,7 +333,7 @@ render.
 
 Give the paths of `deck.yaml`, the pptx and the PNGs; the slide count; every
 choice made without the user's answer; every slide that needs hand work (each
-figure and picture to be placed); the topics that lacked prepared material;
+figure or picture that `chart:` and `picture:` could not place); the topics that lacked prepared material;
 and the follow-ups the skill cannot do yet, such as a running agenda header on
 a master without a header placeholder (step 3). A session that hands on names
 the steps still to run. The user judges the deck. Do not grade it.
