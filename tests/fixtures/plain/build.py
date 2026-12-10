@@ -444,6 +444,8 @@ def build(dest):
     write_tokens(dest)
     entries = build_kit(dest, "basics", BASICS) + build_kit(dest, "extras", EXTRAS)
     (dest / "library" / "index.json").write_text(json.dumps({"slides": entries}, indent=2) + "\n", encoding="utf-8")
+    import office  # the doc and sheet templates, beside this file
+    office.build(dest)
     return dest
 
 

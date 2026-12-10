@@ -7,6 +7,8 @@ paths:
   library_index: library/index.json
   pictograms_index: library/pictograms/index.json
   kits_dir: [kits]
+  doc_template: doc-template.docx
+  sheet_template: sheet-template.xltx
 layouts:
   types:
     title: {name: Title, slots: [1]}
@@ -43,10 +45,48 @@ code:
   key: accent_soft
 styles:
   footer: "Plain | {title}"
+  doc:
+    title: Title
+    subtitle: Subtitle
+    heading: "Heading {level}"
+    bullet: List Bullet
+    number: List Number
+    quote: Quote
+    caption: Caption
+    table: Plain Table
+    table_text_floor_pt: 9
+  sheet:
+    title: Sheet Title
+    subtitle: Sheet Subtitle
+    info: Sheet Info
+    head: Table Head
+    total: Total Row
+    total_label: Total
+    columns:
+      text: {style: Normal}
+      int: {style: Normal, format: "0"}
+      number: {style: Normal, format: "#,##0.00"}
+      euro: {style: Money}
+      percent: {style: Share}
+      date: {style: Day}
 rules:
   max_elements: 7
   modes: [show, inform]
   claim_end: ".?!"
   icon_source: library
+  default_language: de
+  named_layouts: [Title, Chapter, Agenda, Quote]
+  chapter_is_agenda_item: true
+  language:
+    de:
+      # matched as written: the formal "Sie" and "Ihre" address the reader
+      pronouns: [sie, ihr, ihre, ihren, ihrem, ihrer, ihres]
+      pronouns_any_case: [deren, dessen]
+      abbreviations: ["z. B.", "d. h.", "u. a.", "u. U.", "o. ä.", bzw., ca., Nr., vgl., ggf., usw., etc., inkl.,
+                      evtl., bspw., "e. g.", "i. e."]
+      ordinals: true
+    en:
+      pronouns: []
+      abbreviations: ["e. g.", "i. e.", etc., "No.", approx.]
 kits:
   furniture: [Note, Sticker, Link]

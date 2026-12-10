@@ -176,3 +176,82 @@ def test_a_manifest_that_is_no_yaml_is_refused(tmp_path):
     (tmp_path / "design.yaml").write_text("name: [mini\npaths: {", encoding="utf-8")
     with pytest.raises(pk.PackageError, match="design.yaml: not valid YAML"):
         pk.load(tmp_path)
+
+
+DOC = {"title": "Title", "subtitle": "Subtitle", "heading": "Heading {level}", "bullet": "List Bullet",
+       "number": "List Number", "quote": "Quote", "caption": "Caption", "table": "Grid",
+       "table_text_floor_pt": 9}
+SHEET = {"title": "T", "subtitle": "S", "info": "I", "head": "H", "total": "Sum", "total_label": "Total",
+         "columns": {"text": {"style": "Normal"}, "int": {"style": "Normal", "format": "0"},
+                     "number": {"style": "Normal"}, "euro": {"style": "Money"}, "percent": {"style": "Share"},
+                     "date": {"style": "Day"}}}
+
+
+def test_doc_and_sheet_styles_load(tmp_path):
+    pkg = pk.load(write(tmp_path, changed(styles={"doc": DOC, "sheet": SHEET})))
+    assert pkg.get("styles.doc.table") == "Grid" and pkg.get("styles.sheet.columns.int.format") == "0"
+
+
+@pytest.mark.parametrize("key", ["styles.doc.table", "styles.doc.heading", "styles.doc.table_text_floor_pt",
+                                 "styles.sheet.head", "styles.sheet.total_label", "styles.sheet.columns.euro",
+                                 "styles.sheet.columns.date.style"])
+def test_a_doc_or_sheet_style_left_out_is_named(tmp_path, key):
+    data = changed(styles={"doc": DOC, "sheet": SHEET})
+    *parents, last = key.split(".")
+    node = data
+    for k in parents:
+        node[k] = dict(node[k])
+        node = node[k]
+    del node[last]
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {key} is missing"):
+        pk.load(write(tmp_path, data))
+
+
+@pytest.mark.parametrize("key, value, match", [
+    ("doc.table", 7, "styles.doc.table is a style name"),
+    ("doc.table_text_floor_pt", 0, "styles.doc.table_text_floor_pt is a positive number"),
+    ("doc.heading", "Heading", r"styles.doc.heading is a style name with \{level\}"),
+    ("sheet.columns", ["text"], "styles.sheet.columns maps a column type"),
+    ("sheet.columns.int.format", 0, "styles.sheet.columns.int.format is a number format"),
+    ("sheet.columns.text", "Normal", "styles.sheet.columns.text is"),
+])
+def test_a_malformed_doc_or_sheet_style_is_refused_by_name(tmp_path, key, value, match):
+    data = changed(styles={"doc": dict(DOC), "sheet": yaml.safe_load(yaml.safe_dump(SHEET))})
+    *parents, last = key.split(".")
+    node = data["styles"]
+    for k in parents:
+        node = node[k]
+    node[last] = value
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {match}"):
+        pk.load(write(tmp_path, data))
+
+
+@pytest.mark.parametrize("key, value", [("layouts.quote", "Quote"), ("rules.named_layouts", ["Title", None])])
+def test_quote_and_named_layouts_are_name_lists(tmp_path, key, value):
+    section, last = key.split(".")
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {key} is a list of names"):
+        pk.load(write(tmp_path, changed(**{section: {last: value}})))
+
+
+@pytest.mark.parametrize("rules, match", [
+    ({"claim_end": ""}, "rules.claim_end is the characters"),
+    ({"claim_end": ["."]}, "rules.claim_end is the characters"),
+    ({"chapter_is_agenda_item": "yes"}, "rules.chapter_is_agenda_item is true or false"),
+    ({"default_language": 1}, "rules.default_language is a language code"),
+    ({"language": ["de"]}, "rules.language maps a language code"),
+    ({"language": {"de": {"pronouns": "sie"}}}, "rules.language.de.pronouns is a list of words"),
+    ({"language": {"de": {"pronouns_any_case": [""]}}}, "rules.language.de.pronouns_any_case is a list of words"),
+    ({"language": {"de": {"abbreviations": ["bzw"]}}}, "rules.language.de.abbreviations is a list of"),
+    ({"language": {"de": {"ordinals": 1}}}, "rules.language.de.ordinals is true or false"),
+    ({"language": {"de": {"plural": []}}}, r"rules.language.de: unknown key \['plural'\]"),
+])
+def test_malformed_lint_rules_are_refused_by_name(tmp_path, rules, match):
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {match}"):
+        pk.load(write(tmp_path, changed(rules=rules)))
+
+
+def test_lint_rules_load(tmp_path):
+    rules = {"claim_end": ".", "named_layouts": ["Title"], "chapter_is_agenda_item": False,
+             "default_language": "en", "language": {"en": {"pronouns": ["it"], "abbreviations": ["e. g."]}}}
+    pkg = pk.load(write(tmp_path, changed(rules=rules)))
+    assert pkg.get("rules.language.en.pronouns") == ["it"]

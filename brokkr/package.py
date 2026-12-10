@@ -39,7 +39,12 @@ COUNTS = ("layouts.source_idx", "rules.max_elements")
 POSITIVE = ("rules.max_elements",)
 ICON_SOURCES = ("library", "any")
 # Keys that, when given, hold a list of names (layout names, shape name prefixes).
-NAME_LISTS = ("layouts.chapter", "layouts.agenda", "kits.furniture")
+NAME_LISTS = ("layouts.chapter", "layouts.agenda", "layouts.quote", "rules.named_layouts", "kits.furniture")
+# styles.doc and styles.sheet are optional, but whole when given: doc.py and sheet.py read them.
+DOC_STYLES = ("title", "subtitle", "heading", "bullet", "number", "quote", "caption", "table")
+SHEET_STYLES = ("title", "subtitle", "info", "head", "total", "total_label")
+SHEET_COLUMNS = ("text", "int", "number", "euro", "percent", "date")  # the column types of sheet.yaml
+LANGUAGE_KEYS = ("pronouns", "pronouns_any_case", "abbreviations", "ordinals")
 VARIABLE = re.compile(r"^\$(?:\{(\w+)\}|(\w+))(?=/|$)")
 
 
@@ -177,6 +182,71 @@ def _check(pkg):
         raise PackageError(f"{MANIFEST}: rules.icon_source is one of {list(ICON_SOURCES)}")
     if not isinstance(pkg.get("rules.modes"), list) or not pkg.get("rules.modes"):
         raise PackageError(f"{MANIFEST}: rules.modes is a list of mode names")
+    _check_office(pkg)
+    _check_lint_rules(pkg)
+
+
+def _is_name(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _check_office(pkg):
+    if pkg.get("styles.doc", None) is not None:
+        for key in DOC_STYLES:
+            if not _is_name(pkg.get(f"styles.doc.{key}")):
+                raise PackageError(f"{MANIFEST}: styles.doc.{key} is a style name of the doc template")
+        heading = pkg.get("styles.doc.heading")
+        if "{level}" not in heading:
+            raise PackageError(f"{MANIFEST}: styles.doc.heading is a style name with {{level}} (1 to 3)")
+        floor = pkg.get("styles.doc.table_text_floor_pt")
+        if isinstance(floor, bool) or not isinstance(floor, (int, float)) or floor <= 0:
+            raise PackageError(f"{MANIFEST}: styles.doc.table_text_floor_pt is a positive number, not {floor!r}")
+    if pkg.get("styles.sheet", None) is not None:
+        for key in SHEET_STYLES:
+            if not _is_name(pkg.get(f"styles.sheet.{key}")):
+                raise PackageError(f"{MANIFEST}: styles.sheet.{key} is a style name of the sheet template"
+                                   if key != "total_label" else f"{MANIFEST}: styles.sheet.total_label is a text")
+        columns = pkg.get("styles.sheet.columns")
+        if not isinstance(columns, dict):
+            raise PackageError(f"{MANIFEST}: styles.sheet.columns maps a column type to {{style, format}}")
+        for kind in SHEET_COLUMNS:
+            spec = pkg.get(f"styles.sheet.columns.{kind}")
+            if not isinstance(spec, dict) or set(spec) - {"style", "format"}:
+                raise PackageError(f"{MANIFEST}: styles.sheet.columns.{kind} is {{style, format}}, not {spec!r}")
+            if not _is_name(pkg.get(f"styles.sheet.columns.{kind}.style")):
+                raise PackageError(f"{MANIFEST}: styles.sheet.columns.{kind}.style is a style name")
+            if "format" in spec and not _is_name(spec["format"]):
+                raise PackageError(f"{MANIFEST}: styles.sheet.columns.{kind}.format is a number format")
+
+
+def _check_lint_rules(pkg):
+    end = pkg.get("rules.claim_end", None)
+    if end is not None and not (isinstance(end, str) and end and not any(c.isspace() for c in end)):
+        raise PackageError(f"{MANIFEST}: rules.claim_end is the characters a claim may end with, not {end!r}")
+    if not isinstance(pkg.get("rules.chapter_is_agenda_item", False), bool):
+        raise PackageError(f"{MANIFEST}: rules.chapter_is_agenda_item is true or false")
+    lang = pkg.get("rules.default_language", None)
+    if lang is not None and not _is_name(lang):
+        raise PackageError(f"{MANIFEST}: rules.default_language is a language code, not {lang!r}")
+    languages = pkg.get("rules.language", None)
+    if languages is None:
+        return
+    if not isinstance(languages, dict) or not all(isinstance(v, dict) for v in languages.values()):
+        raise PackageError(f"{MANIFEST}: rules.language maps a language code to its pronouns and abbreviations")
+    for code, spec in languages.items():
+        extra = set(spec) - set(LANGUAGE_KEYS)
+        if extra:
+            raise PackageError(f"{MANIFEST}: rules.language.{code}: unknown key {sorted(extra)}")
+        for key in ("pronouns", "pronouns_any_case"):
+            words = spec.get(key, [])
+            if not (isinstance(words, list) and all(isinstance(w, str) and re.fullmatch(r"\w+", w) for w in words)):
+                raise PackageError(f"{MANIFEST}: rules.language.{code}.{key} is a list of words, not {words!r}")
+        abbreviations = spec.get("abbreviations", [])
+        if not (isinstance(abbreviations, list) and all(_is_name(a) and a.endswith(".") for a in abbreviations)):
+            raise PackageError(f"{MANIFEST}: rules.language.{code}.abbreviations is a list of abbreviations as "
+                               f"written, each ending with its full stop (\"z. B.\", \"etc.\")")
+        if not isinstance(spec.get("ordinals", False), bool):
+            raise PackageError(f"{MANIFEST}: rules.language.{code}.ordinals is true or false")
 
 
 def load(root):
