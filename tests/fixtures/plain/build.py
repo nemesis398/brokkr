@@ -217,7 +217,8 @@ def write_tokens(dest):
     layouts = []
     for layout in prs.slide_masters[0].slide_layouts:
         layouts.append({"name": layout.name, "placeholders": [
-            {"idx": p.placeholder_format.idx, "type": str(p.placeholder_format.type).split()[0].split(".")[-1],
+            # as a token producer writes them: the XML type ("obj" when none) and idx as text
+            {"idx": p._element.ph.get("idx"), "type": p._element.ph.get("type", "obj"),
              "x": p.left, "y": p.top, "cx": p.width, "cy": p.height} for p in layout.placeholders]})
     tokens = {"name": "plain", "slide": {"cx": W, "cy": H},
               "theme": {"colors": {k: "#" + v for k, v in THEME.items()}},
