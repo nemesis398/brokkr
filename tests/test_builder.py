@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from brokkr import builder, deck
+from brokkr import artifact, builder, deck
 from brokkr.__main__ import main
 from brokkr.package import load
 
@@ -313,6 +313,25 @@ def test_the_title_slot_colors_every_title(restyled):
                 for sp in _shapes(z.read(name).decode()):
                     if TITLE_PH.search(sp):
                         assert "schemeClr" not in sp and "srgbClr" not in sp, name  # it takes the layout's
+
+
+def _title_color(page):
+    """(the --title custom property, the color the h1 rule takes) of a deck page."""
+    var = re.search(r"--title: (#\w+);", page).group(1)
+    h1 = re.search(r"\nh1 \{[^}]*?color: ([^;]+);", page).group(1)
+    return var, h1
+
+
+def test_the_deck_artifact_draws_titles_in_the_masters_title_color(built, restyled, plain, tmp_path):
+    source = tmp_path / "deck.yaml"
+    source.write_text(yaml.safe_dump(SAMPLE), encoding="utf-8")
+    try:
+        default = artifact.deck_page(load(built / "paper"), source)
+        slotted = artifact.deck_page(load(restyled), source)
+    finally:
+        deck.use(plain)
+    assert _title_color(default) == ("#26242C", "var(--title)")  # tx1, as before
+    assert _title_color(slotted) == ("#55525E", "var(--title)")  # the flavor's tx2
 
 
 def _doc_style(root, style_id):

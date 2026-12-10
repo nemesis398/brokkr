@@ -93,16 +93,26 @@ def brand_colors(pkg):
             for name, entry in colors.items()}
 
 
-def color_map(pkg):
-    """The master's clrMap (bg1 to the theme slot it takes), else the usual light one."""
+def _master_xml(pkg):
+    """The master's slide master XML, or "" when the master cannot be read."""
     try:
         with zipfile.ZipFile(pkg.path("master")) as z:
-            xml = z.read("ppt/slideMasters/slideMaster1.xml").decode("utf-8")
-        tag = re.search(r"<p:clrMap\b[^>]*>", xml)
-        found = dict(re.findall(r'(\w+)="(\w+)"', tag.group(0))) if tag else {}
+            return z.read("ppt/slideMasters/slideMaster1.xml").decode("utf-8")
     except (OSError, KeyError, zipfile.BadZipFile, UnicodeDecodeError):
-        found = {}
-    return {**DEFAULT_CLRMAP, **found}
+        return ""
+
+
+def color_map(pkg):
+    """The master's clrMap (bg1 to the theme slot it takes), else the usual light one."""
+    tag = re.search(r"<p:clrMap\b[^>]*>", _master_xml(pkg))
+    return {**DEFAULT_CLRMAP, **(dict(re.findall(r'(\w+)="(\w+)"', tag.group(0))) if tag else {})}
+
+
+def title_color(pkg):
+    """The scheme color name of the master's title style (tx1, tx2 ...), tx1 when it names none."""
+    style = re.search(r"<p:titleStyle>.*?</p:titleStyle>", _master_xml(pkg), re.S)
+    named = re.search(r'<a:schemeClr val="(\w+)"', style.group(0)) if style else None
+    return named.group(1) if named else "tx1"
 
 
 def scheme_color(pkg, name):
@@ -239,7 +249,7 @@ def variables(pkg):
     pt_width = slide_size(pkg)[0] / deck.EMU_PER_PT
     title, body, caption = _sizes(pkg)
     fonts = (tokens.get("theme") or {}).get("fonts") or {}
-    rows = [("--bg", bg), ("--fg", fg),
+    rows = [("--bg", bg), ("--fg", fg), ("--title", scheme_color(pkg, title_color(pkg))),
             ("--muted", f"color-mix(in srgb, var(--fg) {_num(pkg.get('sizes.strip_muted_pct'))}%, var(--bg))"),
             ("--page", "color-mix(in srgb, var(--bg) 78%, #000)"),
             ("--number", scheme_color(pkg, pkg.get("roles.number_on_dark" if dark else "roles.number_on_light")))]
@@ -396,7 +406,7 @@ body { display: flex; flex-direction: column; align-items: center; justify-conte
   padding: 6cqw 6cqw 7cqw; gap: 1.6cqw; }
 .slide[hidden] { display: none; }
 .slide.chapter { background: var(--ground); color: var(--on-ground); justify-content: center; }
-h1 { margin: 0 0 1cqw; font-family: var(--font-title); font-weight: 700; color: var(--ink);
+h1 { margin: 0 0 1cqw; font-family: var(--font-title); font-weight: 700; color: var(--title);
   font-size: calc(var(--pt) * var(--size-title)); line-height: 1.2; }
 h1::after { content: ""; display: block; width: 5cqw; height: 0.35cqw; margin-top: 1.2cqw; background: var(--accent); }
 .chapter h1, .t-title h1 { font-size: calc(var(--pt) * var(--size-title) * 1.5); }

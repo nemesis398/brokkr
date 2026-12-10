@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `deck artifact` draws a slide title in the color of the master's title style (a new `--title` custom
+  property from its `titleStyle`, `tx1` unless a flavor sets `title_slot`), not always the `ink` role.
 - `brokkr/builder/` and `brokkr/compositions/`: the builder that made the personal package, its
   master of twenty-four layouts, its kit of compositions, the doc and sheet templates, the font copy
   and the renders, moved into brokkr, so a vendored brokkr carries them. A package describes itself
