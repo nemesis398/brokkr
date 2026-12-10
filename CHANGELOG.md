@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-10
 
 - `packages/personal/`: the personal design package in two flavors, `mocha/` (`personal-mocha`, dark)
   and `latte/` (`personal-latte`, light), both written from one source by `build.py`. Each has a
