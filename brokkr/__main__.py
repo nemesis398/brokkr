@@ -8,6 +8,7 @@
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
     python3 -m brokkr palette [--package DIR] [--out FILE]   (diagram profile for galdr's diagram skill)
     python3 -m brokkr icons [--package DIR] SOURCE OUT_DIR [--set web,pwa,android,ios]
+    python3 -m brokkr signature [--package DIR] PERSON.yaml OUT_DIR   (a filled, checked mail signature)
 
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
@@ -15,7 +16,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, icons, palette, sheet
+from . import deck, doc, icons, palette, sheet, signature
 from .package import PackageError, discover
 
 
@@ -43,6 +44,10 @@ def _parser():
     ic.add_argument("--set", default=",".join(icons.SETS), help="comma separated: " + ", ".join(icons.SETS))
     ic.add_argument("source")
     ic.add_argument("out_dir")
+    c = tools.add_parser("signature", help="a mail signature from the package's template and a person file")
+    c.add_argument("--package", metavar="DIR")
+    c.add_argument("person")
+    c.add_argument("out_dir")
     return p
 
 
@@ -70,6 +75,10 @@ def main(argv=None):
         if a.tool == "palette":
             print(palette.write(discover(a.package), a.out))
             return 0
+        if a.tool == "signature":
+            for p in signature.build(discover(a.package), Path(a.person), Path(a.out_dir)):
+                print(p)
+            return 0
         deck.use(discover(a.package))
         if a.tool == "icons":
             for p in icons.export(deck.package(), Path(a.source), Path(a.out_dir),
@@ -91,7 +100,7 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
-    except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, PackageError, FileNotFoundError) as e:
+    except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, signature.SignatureError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
 
