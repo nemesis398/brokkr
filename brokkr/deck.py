@@ -769,11 +769,13 @@ def _add_pictogram(slide, name, box):
     dark = _dark_at(slide, (x, y, cx, cy))
     sid = _next_id(slide)
     pic = parse_xml(
-        f'<p:pic {nsdecls("p", "a", "r")}><p:nvPicPr><p:cNvPr id="{sid}" name="Pictogram {_shape_name(name)} {sid}"/>'
+        f'<p:pic {nsdecls("p", "a", "r")}><p:nvPicPr><p:cNvPr id="{sid}" name=""/>'
         f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
         f'<p:blipFill><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
         f'<p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
         f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>')
+    # the name through lxml, which escapes it: a pictogram may be called "R&D" or 'rack "east"'
+    pic.find(f"{P}nvPicPr/{P}cNvPr").set("name", f"Pictogram {_shape_name(name)} {sid}")
     pic.find(f"{P}blipFill").insert(0, _pictogram_blip(slide, name, dark))
     slide.shapes._spTree.append(pic)
     return pic

@@ -1304,3 +1304,27 @@ def test_a_pictogram_name_with_a_dot_names_its_shape_whole(tmp_path, variant):
     out = kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": "rack.v2"}])
     names = [sh.name for sh in all_shapes(Presentation(out).slides[0].shapes) if sh.shape_type == 13]
     assert any(re.fullmatch(r"Pictogram rack\.v2 \d+", n) for n in names), names
+
+
+@pytest.mark.parametrize("name", ['R&D', 'rack "east"'])
+def test_a_library_pictogram_name_with_markup_characters_names_its_shape(tmp_path, variant, name):
+    def edit(data, root):
+        index = root / "library" / "pictograms" / "index.json"
+        entries = json.loads(index.read_text(encoding="utf-8"))
+        entries["pictograms"] += [{"name": name, "variant": v, "file": f"server-{v}.svg"} for v in ("light", "dark")]
+        index.write_text(json.dumps(entries), encoding="utf-8")
+    variant(edit)
+    out = kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": name}])
+    names = [sh.name for sh in all_shapes(Presentation(out).slides[0].shapes) if sh.shape_type == 13]
+    assert any(re.fullmatch(rf"Pictogram {re.escape(name)} \d+", n) for n in names), names
+
+
+def test_an_own_svg_with_markup_characters_in_its_file_name_names_its_shape(tmp_path, variant, plain):
+    def edit(data, root):
+        data["rules"]["icon_source"] = "any"
+    variant(edit)
+    svg = tmp_path / 'a&b "c".svg'
+    shutil.copy(deck.pictograms()["server"]["light"], svg)
+    out = kit_deck(tmp_path, CHEVRONS, [{"text": "Change", "detail": "Adjust in the branch", "icon": str(svg)}])
+    names = [sh.name for sh in all_shapes(Presentation(out).slides[0].shapes) if sh.shape_type == 13]
+    assert any(re.fullmatch(r'Pictogram a&b "c"\.svg \d+', n) for n in names), names
