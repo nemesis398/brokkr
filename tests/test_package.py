@@ -1,0 +1,116 @@
+"""The package manifest: design.yaml at a package's root."""
+import pytest
+import yaml
+
+from brokkr import package as pk
+
+MINIMAL = {
+    "name": "mini",
+    "paths": {"master": "m.pptx", "tokens": "t.json", "library_index": "l.json",
+              "pictograms_index": "p.json", "kits_dir": "kits"},
+    "layouts": {"types": {"content": {"name": "Content", "slots": [1]}}, "source_idx": 13},
+    "roles": {"ink": "a", "accent": "b", "accent_soft": "c", "ground": "a", "on_ground": "d",
+              "number_on_light": "tx2", "number_on_dark": "bg1"},
+    "sizes": {"strip_pt": 14, "strip_muted_pct": 65, "display_number_pt": 60, "bullet_scale": 1.6,
+              "cap_height": 0.7, "top_margin": 400000},
+    "code": {"font": "Mono", "em": 0.6, "ground": "ground", "text": "on_ground", "key": "accent_soft"},
+    "styles": {"footer": "Mini | {title}"},
+    "rules": {"max_elements": 7, "modes": ["show"], "icon_source": "library"},
+    "kits": {"furniture": ["Note"]},
+}
+
+
+def write(tmp_path, data):
+    (tmp_path / "design.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+    return tmp_path
+
+
+def test_a_package_loads_and_resolves_its_paths(tmp_path):
+    pkg = pk.load(write(tmp_path, MINIMAL))
+    assert pkg.name == "mini" and pkg.root == tmp_path.resolve()
+    assert pkg.path("master") == tmp_path.resolve() / "m.pptx"
+    assert pkg.paths("kits_dir") == [tmp_path.resolve() / "kits"]
+    assert pkg.get("sizes.strip_pt") == 14
+
+
+def test_a_missing_manifest_names_the_file(tmp_path):
+    with pytest.raises(pk.PackageError, match="design.yaml.*not found"):
+        pk.load(tmp_path)
+
+
+@pytest.mark.parametrize("key", ["name", "paths.master", "layouts.types", "roles.accent", "sizes.strip_pt",
+                                 "code.font", "styles.footer", "rules.max_elements", "kits.furniture"])
+def test_a_missing_key_is_named_with_its_path(tmp_path, key):
+    data = yaml.safe_load(yaml.safe_dump(MINIMAL))
+    *parents, last = key.split(".")
+    node = data
+    for k in parents:
+        node = node[k]
+    del node[last]
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {key} is missing"):
+        pk.load(write(tmp_path, data))
+
+
+def test_an_optional_key_asked_for_is_named_when_missing(tmp_path):
+    pkg = pk.load(write(tmp_path, MINIMAL))
+    with pytest.raises(pk.PackageError, match="paths.doc_template is missing"):
+        pkg.path("doc_template")
+
+
+def test_a_missing_file_is_named_with_its_key(tmp_path):
+    pkg = pk.load(write(tmp_path, MINIMAL))
+    with pytest.raises(pk.PackageError, match="paths.tokens.*not found"):
+        pkg.tokens
+
+
+def test_a_path_may_start_at_an_environment_variable(tmp_path, monkeypatch):
+    data = dict(MINIMAL, env={"REF_ROOT": str(tmp_path / "default")},
+                paths=dict(MINIMAL["paths"], master="$REF_ROOT/decks/m.pptx", kits_dir=["kits", "${REF_ROOT}/k"]))
+    pkg = pk.load(write(tmp_path, data))
+    assert pkg.path("master") == tmp_path / "default" / "decks" / "m.pptx"
+    monkeypatch.setenv("REF_ROOT", str(tmp_path / "set"))
+    assert pkg.path("master") == tmp_path / "set" / "decks" / "m.pptx"
+    assert pkg.paths("kits_dir")[1] == tmp_path / "set" / "k"
+
+
+def test_an_unset_variable_without_default_is_named(tmp_path, monkeypatch):
+    monkeypatch.delenv("NOWHERE_ROOT", raising=False)
+    data = dict(MINIMAL, paths=dict(MINIMAL["paths"], master="$NOWHERE_ROOT/m.pptx"))
+    with pytest.raises(pk.PackageError, match="NOWHERE_ROOT"):
+        pk.load(write(tmp_path, data)).path("master")
+
+
+def test_a_color_resolves_through_the_roles_to_the_tokens(tmp_path):
+    (tmp_path / "t.json").write_text('{"brand": {"colors": {"a": {"hex": "#112233"}, "d": {"hex": "#ffffff"}}}}')
+    pkg = pk.load(write(tmp_path, MINIMAL))
+    assert pkg.color("ink") == "112233" and pkg.color("on_ground") == "FFFFFF" and pkg.color("a") == "112233"
+    with pytest.raises(pk.PackageError, match="color 'accent'.*'b'"):
+        pkg.color("accent")
+
+
+def test_discover_takes_the_argument_then_the_environment(tmp_path, monkeypatch):
+    write(tmp_path, MINIMAL)
+    monkeypatch.setenv("BROKKR_PACKAGE", str(tmp_path))
+    assert pk.discover(None).root == tmp_path.resolve()
+    other = tmp_path / "other"
+    other.mkdir()
+    write(other, dict(MINIMAL, name="other"))
+    assert pk.discover(other).name == "other"
+
+
+@pytest.mark.parametrize("key, value", [
+    ("sizes.strip_pt", "14"), ("sizes.cap_height", None), ("code.em", "wide"), ("sizes.bullet_scale", True),
+    ("rules.max_elements", 0), ("rules.max_elements", 7.5), ("layouts.source_idx", "13")])
+def test_a_size_that_is_not_a_number_is_refused_by_name(tmp_path, key, value):
+    data = yaml.safe_load(yaml.safe_dump(MINIMAL))
+    section, last = key.split(".")
+    data[section][last] = value
+    with pytest.raises(pk.PackageError, match=f"design.yaml: {key} is"):
+        pk.load(write(tmp_path, data))
+
+
+@pytest.mark.parametrize("footer", ["Mini | {title} {page}", "Mini | {0}", "Mini | {title", 7])
+def test_a_footer_with_a_field_other_than_the_title_is_refused(tmp_path, footer):
+    data = dict(MINIMAL, styles={"footer": footer})
+    with pytest.raises(pk.PackageError, match="design.yaml: styles.footer"):
+        pk.load(write(tmp_path, data))
