@@ -284,3 +284,103 @@ def test_cli_refuses_a_missing_deck_in_one_line(pkg_dir, tmp_path):
     with pytest.raises(SystemExit) as e:
         main(["deck", "artifact", "--package", str(pkg_dir), str(tmp_path / "none.yaml"), str(tmp_path / "o.html")])
     assert "none.yaml" in str(e.value) and "\n" not in str(e.value)
+
+
+# --- design system --------------------------------------------------------------
+
+DIAGRAM = {"name": "plain-night", "background": "paper", "text": "night", "muted": "night", "line": "night",
+           "accents": ["signal", "night", "mist", "signal", "night", "mist"],
+           "roles": {"primary": 0, "secondary": 1, "before": 5, "after": 4}, "tint": 0.25, "font_family": 2}
+
+
+@pytest.fixture
+def system(pkg_dir):
+    pkg = edit_manifest(pkg_dir, diagram=DIAGRAM)
+    return artifact.design_page(pkg)
+
+
+def test_the_design_system_is_one_file_with_no_external_url(system):
+    assert system.splitlines()[0].startswith("<!--") and "generated" in system.splitlines()[0].lower()
+    assert external(system) == [] and "<link" not in system
+
+
+def test_every_color_shows_with_its_name_hex_and_role(pkg_dir, system):
+    low = system.lower()
+    pkg = load(pkg_dir)
+    for name, entry in pkg.tokens["brand"]["colors"].items():
+        assert f">{name}<" in system and entry["hex"].lower() in low
+    row = re.search(r'<tr id="color-signal".*?</tr>', system, re.S).group(0)
+    assert "accent" in row  # roles.accent names signal
+    row = re.search(r'<tr id="color-night".*?</tr>', system, re.S).group(0)
+    assert "ink" in row and "ground" in row
+
+
+def test_the_theme_colors_show_too(system):
+    for slot in ("dk1", "lt1", "accent1", "folHlink"):
+        assert f">{slot}<" in system
+    assert "#2B6CB0" in system
+
+
+def test_the_type_scale_is_set_in_the_package_fonts(system):
+    for label, pt in (("Title", 32), ("Body 1", 18), ("Body 2", 16), ("Body 3", 14), ("Display number", 60)):
+        assert re.search(rf'<td[^>]*>{label}</td>\s*<td[^>]*>{pt} pt</td>', system), label
+    assert "var(--font-body)" in system or "var(--font-title)" in system
+
+
+def test_every_layout_shows_with_the_slide_types_that_use_it(pkg_dir, system):
+    tokens = load(pkg_dir).tokens
+    for layout in tokens["layouts"]:
+        assert f'id="layout-{artifact.slug(layout["name"])}"' in system, layout["name"]
+    block = re.search(r'<article class="layout" id="layout-title-only".*?</article>', system, re.S).group(0)
+    assert "title-only" in block and "Three numbered cards" in block  # the type and a composition on this layout
+
+
+def test_every_composition_shows_under_its_tag_with_its_render(pkg_dir, system):
+    pkg = load(pkg_dir)
+    for ref in pkg.library:
+        assert f'id="kit-{artifact.slug(ref)}"' in system, ref
+    group = re.search(r'<section class="tag" id="tag-numbered-3".*?</section>', system, re.S).group(0)
+    assert 'id="kit-basics-1"' in group and "data:image/png;base64," in group
+    assert re.search(r'<section class="tag" id="tag-untagged"', system)
+    stations = re.search(r'<figure[^>]*id="kit-basics-6".*?</figure>', system, re.S).group(0)
+    assert "no render" in stations.lower() or "<img" not in stations
+
+
+def test_the_diagram_palette_shows_when_the_package_has_one(system):
+    assert 'id="diagram"' in system
+    for role in ("primary", "secondary", "before", "after"):
+        assert role in system
+
+
+def test_without_diagram_or_signature_those_sections_are_left_out(plain, pkg_dir):
+    html = artifact.design_page(load(pkg_dir))
+    assert 'id="diagram"' not in html and 'id="signature"' not in html
+
+
+def test_the_signature_shows_its_fields_colors_and_text_twin(pkg_dir):
+    (pkg_dir / "sig.html").write_text('<p style="color:${color_night}">${name} at ${company}</p>', encoding="utf-8")
+    (pkg_dir / "sig.txt").write_text("${name}\n${company}\n", encoding="utf-8")
+    pkg = edit_manifest(pkg_dir, signature={"html": "sig.html", "text": "sig.txt"})
+    html = artifact.design_page(pkg)
+    sig = re.search(r'<section id="signature".*?</section>', html, re.S).group(0)
+    assert "name" in sig and "company" in sig and "night" in sig and "${name}" in sig
+
+
+def test_the_design_system_takes_the_package_css_and_fonts_too(pkg_dir):
+    (pkg_dir / "extra.css").write_text(".swatch { outline: 1px solid #000; }\n", encoding="utf-8")
+    (pkg_dir / "fonts").mkdir()
+    (pkg_dir / "fonts" / "Demo-Regular.ttf").write_bytes(b"\0\1\0\0 x")
+    html = artifact.design_page(edit_manifest(pkg_dir, paths__css="extra.css", paths__fonts="fonts"))
+    assert "outline: 1px solid #000" in html and "@font-face" in html and external(html) == []
+
+
+def test_cli_writes_the_design_system(pkg_dir, tmp_path, capsys):
+    out = tmp_path / "ds.html"
+    assert main(["design-system", "--package", str(pkg_dir), str(out)]) == 0
+    assert out.is_file() and 'id="colors"' in out.read_text(encoding="utf-8")
+    assert str(out) in capsys.readouterr().out
+
+
+def test_the_design_system_page_is_the_same_every_time(pkg_dir):
+    pkg = load(pkg_dir)
+    assert artifact.design_page(pkg) == artifact.design_page(pkg)

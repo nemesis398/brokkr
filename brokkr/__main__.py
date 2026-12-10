@@ -5,6 +5,7 @@
     python3 -m brokkr deck fields [--package DIR] KIT#SLIDE
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
     python3 -m brokkr deck artifact [--package DIR] DECK.yaml OUT.html   (the deck as one HTML page for claude.ai)
+    python3 -m brokkr design-system [--package DIR] OUT.html   (the package's design system as one HTML page)
     python3 -m brokkr deck|doc|sheet pdf [--package DIR] IN OUT.pdf   (the builder's PDF, checked)
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
@@ -42,6 +43,9 @@ def _parser():
     pal = tools.add_parser("palette", help="the package's diagram palette as a diagram-skill profile")
     pal.add_argument("--package", metavar="DIR")
     pal.add_argument("--out", metavar="FILE")
+    ds = tools.add_parser("design-system", help="the package's design system as one self-contained HTML page")
+    ds.add_argument("--package", metavar="DIR")
+    ds.add_argument("out")
     ic = tools.add_parser("icons", help="web, PWA, Android and iOS icons from one square source")
     ic.add_argument("--package", metavar="DIR")
     ic.add_argument("--set", default=",".join(icons.SETS), help="comma separated: " + ", ".join(icons.SETS))
@@ -79,6 +83,9 @@ def main(argv=None):
     try:
         if a.tool == "palette":
             print(palette.write(discover(a.package), a.out))
+            return 0
+        if a.tool == "design-system":
+            print(artifact.write_design_system(discover(a.package), Path(a.out)))
             return 0
         if a.tool == "signature":
             for p in signature.build(discover(a.package), Path(a.person), Path(a.out_dir)):

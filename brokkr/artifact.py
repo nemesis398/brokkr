@@ -1,12 +1,14 @@
-"""The artifact generators: a deck as one self-contained HTML page, .
+"""The artifact generators: a deck as one self-contained HTML page, and the package's design system as another.
 
     python3 -m brokkr deck artifact [--package DIR] DECK.yaml OUT.html
+    python3 -m brokkr design-system [--package DIR] OUT.html
 
 The deck page is for drafting in a claude.ai artifact: one 16:9 section per slide, arrow keys,
 a slide counter, speaker notes behind the `n` key. It is generated from `deck.yaml` and never
-edited on its own; its first line says so.
+edited on its own; its first line says so. The design-system page shows what the package holds:
+colors, type scale, layouts, kit compositions, the diagram palette and the signature.
 
-The page is one file and load nothing: fonts and pictures are data URLs. Colors and fonts come
+Both pages are one file and load nothing: fonts and pictures are data URLs. Colors and fonts come
 from the package's tokens as CSS custom properties on `:root`; the package may add a CSS file
 (`paths.css`), which follows them and so wins. A kit composition is drawn in the pptx, not in
 HTML, so the page shows its library render with the filled texts beside it.
@@ -20,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 from . import code as codelib
-from . import deck
+from . import deck, palette, signature
 from .package import MANIFEST, PackageError
 
 PAGE_PT = 960  # the width of the stage in points: 13.333 in, the width of the slide
@@ -417,6 +419,201 @@ def deck_page(pkg, deck_path):
 def write_deck(pkg, deck_path, out):
     """Write the deck page to `out`; returns the path."""
     page = deck_page(pkg, deck_path)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(page, encoding="utf-8")
+    return out
+
+
+# --- the design-system page -----------------------------------------------------
+
+SYSTEM_CSS = """
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.5; }
+main { max-width: 68rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1, h2, h3 { font-family: var(--font-title); color: var(--ink); line-height: 1.2; }
+h2 { margin-top: 3rem; padding-bottom: 0.3rem; border-bottom: 2px solid var(--accent); }
+nav.toc { display: flex; gap: 1.2rem; flex-wrap: wrap; margin: 1rem 0; }
+nav.toc a { color: var(--accent); }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--muted); text-align: left; vertical-align: top; }
+.swatch { display: inline-block; width: 3.2rem; height: 1.6rem; border: 1px solid var(--muted); vertical-align: middle; }
+.hex, code, pre { font-family: var(--font-code); }
+.muted, .meta { color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1.2rem; }
+figure { margin: 0; }
+figure img, .layout img { width: 100%; display: block; border: 1px solid var(--muted); }
+figcaption { font-size: 0.85rem; margin-top: 0.3rem; }
+.no-render { display: grid; place-items: center; aspect-ratio: 16 / 9; border: 1px dashed var(--muted); color: var(--muted); }
+.layout { border: 1px solid var(--muted); padding: 0.8rem; margin: 1rem 0; }
+.layout .row { display: grid; grid-template-columns: minmax(14rem, 1fr) 2fr; gap: 1rem; }
+.wire { width: 100%; background: var(--bg); border: 1px solid var(--muted); }
+.wire rect { fill: none; stroke: var(--accent); stroke-width: 18000; }
+.wire rect.ftr, .wire rect.sldNum, .wire rect.dt { stroke: var(--muted); stroke-dasharray: 60000; }
+.accents { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.accents figure { text-align: center; font-size: 0.85rem; }
+.accents .swatch { width: 4.5rem; height: 3rem; }
+pre.sig { background: var(--code-ground); color: var(--code-text); padding: 1rem; overflow: auto; }
+"""
+
+
+def _hex_cell(value):
+    return f'<td class="hex">{esc(value)}</td>'
+
+
+def _swatch(hexv):
+    return f'<span class="swatch" style="background:{esc(hexv)}"></span>'
+
+
+def _roles_of(pkg, name):
+    roles = pkg.get("roles")
+    return [k for k, v in roles.items() if v == name]
+
+
+def _colors_html(pkg):
+    uses = {}
+    for key, entry in (pkg.tokens.get("roles") or {}).items():
+        if isinstance(entry, dict) and isinstance(entry.get("use"), str):
+            uses.setdefault(entry.get("palette"), []).append((key, entry["use"]))
+    rows = []
+    for name, hexv in brand_colors(pkg).items():
+        notes = "".join(f"<br><span class=\"muted\">{esc(k)}: {esc(u)}</span>" for k, u in uses.get(name, []))
+        rows.append(f'<tr id="color-{slug(name)}"><td>{_swatch(hexv)}</td><td class="name">{esc(name)}</td>'
+                    f'{_hex_cell(hexv)}<td>{esc(", ".join(_roles_of(pkg, name)))}{notes}</td></tr>')
+    theme = []
+    clr = color_map(pkg)
+    for slot, hexv in theme_colors(pkg).items():
+        used = ", ".join(k for k, v in clr.items() if v == slot and k != slot)
+        theme.append(f'<tr id="theme-{slug(slot)}"><td>{_swatch(hexv)}</td><td class="name">{esc(slot)}</td>'
+                     f'{_hex_cell(hexv)}<td>{esc(used)}</td></tr>')
+    return ('<section id="colors"><h2>Colors</h2>\n<h3>Brand colors</h3>\n<table>\n<tr><th></th><th>Name</th><th>Hex</th>'
+            '<th>Role</th></tr>\n' + "\n".join(rows) + '\n</table>\n<h3>Theme colors of the master</h3>\n<table>\n'
+            '<tr><th></th><th>Slot</th><th>Hex</th><th>Scheme names</th></tr>\n' + "\n".join(theme) + "\n</table></section>")
+
+
+def _type_html(pkg):
+    rows = []
+    for label, pt in type_scale(pkg):
+        face = "var(--font-title)" if label == "Title" else "var(--font-body)"
+        rows.append(f'<tr><td>{esc(label)}</td><td>{_num(pt)} pt</td>'
+                    f'<td style="font-family:{face};font-size:{_num(pt)}pt;line-height:1.15">'
+                    f'{"340+" if label == "Display number" else "A claim sets the point of a slide"}</td></tr>')
+    code = pkg.get("code.font")
+    rows.append(f'<tr><td>Code</td><td>{esc(code)}</td><td style="font-family:var(--font-code)">key: value  # {esc(code)}</td></tr>')
+    return ('<section id="type"><h2>Type scale</h2>\n<table>\n<tr><th>Level</th><th>Size</th><th>Sample</th></tr>\n'
+            + "\n".join(rows) + "\n</table></section>")
+
+
+def _wireframe(pkg, layout):
+    cx, cy = ((pkg.tokens.get("slide") or {}).get(k, v) for k, v in (("cx", 12192000), ("cy", 6858000)))
+    rects = []
+    for ph in layout.get("placeholders") or []:
+        try:
+            x, y, w, h = (int(ph[k]) for k in ("x", "y", "cx", "cy"))
+        except (KeyError, TypeError, ValueError):
+            continue
+        kind = esc(re.sub(r"[^A-Za-z0-9]", "", str(ph.get("type", "obj"))))
+        rects.append(f'<rect class="{kind}" x="{x}" y="{y}" width="{w}" height="{h}"><title>{kind} {esc(ph.get("idx"))}</title></rect>')
+    return (f'<svg class="wire" viewBox="0 0 {cx} {cy}" role="img" aria-label="{esc(layout["name"])} placeholders">'
+            + "".join(rects) + "</svg>")
+
+
+def _comp_title(pkg, ref):
+    e = pkg.library[ref]
+    return e.get("title") or e.get("name") or ref
+
+
+def _layouts_html(pkg):
+    types = pkg.get("layouts.types")
+    out = []
+    for layout in pkg.tokens["layouts"]:
+        name = layout["name"]
+        used = [t for t, spec in types.items() if spec["name"] == name]
+        comps = [ref for ref, e in pkg.library.items() if e.get("layout") == name]
+        shown = [r for r in comps if pkg.library[r].get("render")]
+        pics = "".join(f'<figure><img src="{render_uri(pkg, r)}" alt="{esc(_comp_title(pkg, r))}">'
+                       f"<figcaption>{esc(_comp_title(pkg, r))}</figcaption></figure>" for r in shown[:2])
+        names = "; ".join(f"{esc(_comp_title(pkg, r))} (<code>{esc(r)}</code>)" for r in comps)
+        out.append(f'<article class="layout" id="layout-{slug(name)}"><h3>{esc(name)}</h3>\n'
+                   f'<p class="meta">Slide types: {esc(", ".join(used)) or "none, name it with layout:"}. '
+                   f'Compositions on this layout: {names or "none"}.</p>\n'
+                   f'<div class="row">{_wireframe(pkg, layout)}<div class="grid">{pics}</div></div></article>')
+    return '<section id="layouts"><h2>Layouts</h2>\n' + "\n".join(out) + "</section>"
+
+
+def _compositions_html(pkg):
+    groups, seen = {}, set()
+    for ref, e in pkg.library.items():
+        for tag in e.get("tags") or ["untagged"]:
+            groups.setdefault(str(tag), []).append(ref)
+    order = [t for t in groups if t != "untagged"] + (["untagged"] if "untagged" in groups else [])
+    out = []
+    for tag in order:
+        figs = []
+        for ref in groups[tag]:
+            uri = render_uri(pkg, ref)
+            picture = (f'<img src="{uri}" alt="{esc(_comp_title(pkg, ref))}">' if uri else
+                       '<p class="no-render">no render in the library index</p>')
+            ident = "" if ref in seen else f' id="kit-{slug(ref)}"'
+            seen.add(ref)
+            figs.append(f'<figure class="comp"{ident}>{picture}<figcaption>{esc(_comp_title(pkg, ref))}<br>'
+                        f'<code>{esc(ref)}</code> on {esc(pkg.library[ref].get("layout", ""))}</figcaption></figure>')
+        out.append(f'<section class="tag" id="tag-{slug(tag)}"><h3>{esc(tag)}</h3>\n<div class="grid">'
+                   + "\n".join(figs) + "</div></section>")
+    return '<section id="compositions"><h2>Kit compositions</h2>\n' + "\n".join(out) + "</section>"
+
+
+def _diagram_html(pkg):
+    prof = palette.profile(pkg)
+    base = "".join(f'<figure>{_swatch(prof[k])}<figcaption>{k}<br><code>{esc(prof[k])}</code></figcaption></figure>'
+                   for k in palette.COLORS)
+    roles = {i: [r for r, at in prof["roles"].items() if at == i] for i in range(len(prof["accents"]))}
+    accents = "".join(f'<figure>{_swatch(c)}<figcaption>{i}<br><code>{esc(c)}</code><br>{esc(", ".join(roles[i]))}</figcaption></figure>'
+                      for i, c in enumerate(prof["accents"]))
+    return (f'<section id="diagram"><h2>Diagram palette</h2>\n<p class="meta">{esc(prof["name"])}: {esc(prof["description"])} '
+            f'Tint {_num(prof["tint"])}, Excalidraw font {prof["font_family"]}.</p>\n<div class="accents">{base}</div>\n'
+            f'<h3>Accents</h3>\n<div class="accents">{accents}</div></section>')
+
+
+def _signature_html(pkg):
+    html_path, text_path, prefix = signature._section(pkg)
+    html_src, text_src = html_path.read_text(encoding="utf-8"), text_path.read_text(encoding="utf-8")
+    fields = sorted(set(re.findall(r"\$\{(\w+)\}", html_src + text_src)))
+    colors = [f for f in fields if f.startswith("color_")]
+    people = [f for f in fields if not f.startswith("color_")]
+    swatches = ""
+    for c in colors:
+        try:
+            swatches += f'<figure>{_swatch("#" + pkg.color(c[6:]))}<figcaption>{esc(c[6:])}</figcaption></figure>'
+        except PackageError:
+            pass  # a role naming a theme color has no hex, and the signature cannot use it either
+    return (f'<section id="signature"><h2>Signature</h2>\n<p class="meta">Fields of the person file: '
+            f'{esc(", ".join(people)) or "none"}.' + (f" Images load from {esc(prefix)} only." if prefix else "")
+            + f'</p>\n<div class="accents">{swatches}</div>\n<h3>Text template</h3>\n<pre class="sig">{esc(text_src)}</pre></section>')
+
+
+def design_page(pkg):
+    """The package's design system as one HTML page."""
+    head, css, _ = base_css(pkg)
+    sections = [("colors", _colors_html(pkg)), ("type", _type_html(pkg)), ("layouts", _layouts_html(pkg)),
+                ("compositions", _compositions_html(pkg))]
+    if pkg.get("diagram", None) is not None:
+        sections.append(("diagram", _diagram_html(pkg)))
+    if pkg.get("signature", None) is not None:
+        sections.append(("signature", _signature_html(pkg)))
+    toc = " ".join(f'<a href="#{i}">{i}</a>' for i, _ in sections)
+    return (f"<!-- Generated by brokkr from the tokens and the library of the package {esc(pkg.name)}. Do not edit "
+            f"this file: change the package and run `python3 -m brokkr design-system` again. -->\n"
+            f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            f'<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>{esc(pkg.name)} design system</title>\n'
+            f"<style>\n{head}\n{SYSTEM_CSS}\n{css}\n</style>\n</head>\n<body>\n<main>\n"
+            f'<h1>{esc(pkg.name)}</h1>\n<p class="meta">The design system of the package, from its tokens and library.</p>\n'
+            f'<nav class="toc">{toc}</nav>\n' + "\n".join(s for _, s in sections) + "\n</main>\n</body>\n</html>\n")
+
+
+def write_design_system(pkg, out):
+    """Write the design-system page to `out`; returns the path."""
+    page = design_page(pkg)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page, encoding="utf-8")
