@@ -137,21 +137,16 @@ def _background(el):
 
 
 def _dark_block(css):
-    """What is left of a style block once its dark-mode rules are cut out."""
-    rest = css
-    while True:
-        m = DARK_RULE.search(rest)
-        if not m:
-            return rest.strip(), False
+    """(the style block with its dark-mode rules cut out, whether it held one)."""
+    rest, found = css, False
+    while m := DARK_RULE.search(rest):
         depth, i = 1, m.end()
         while i < len(rest) and depth:
             depth += {"{": 1, "}": -1}.get(rest[i], 0)
             i += 1
-        rest = (rest[:m.start()] + rest[i:])
+        rest = rest[:m.start()] + rest[i:]
         found = True
-        # keep cutting: more than one dark rule is fine
-        if not DARK_RULE.search(rest):
-            return rest.strip(), found
+    return rest.strip(), found
 
 
 def check_html(html, text, person, ground, prefix=None):

@@ -10,13 +10,13 @@ not the template's, a direct size below the style's, or a color outside the pack
   python3 -m brokkr doc check [--package DIR] OUT.docx
   python3 -m brokkr doc render [--package DIR] OUT.docx PNG_DIR   (needs podman and pdftoppm)
 """
-import shutil
-import subprocess
+import shutil  # noqa: F401  (tests patch doc.shutil and doc.subprocess, the same modules deck uses)
+import subprocess  # noqa: F401
 import tempfile
 from pathlib import Path
 
-from .deck import LANGUAGES, _last_line, _pdf_to_png, builder_pdf, write_pdf, _plain, _render_tools, package, read_source, token_colors
-from .morph_test import BUILDER_DIR, IMAGE
+from .deck import LANGUAGES, _pdf_to_png, _plain, _render_tools, builder_pdf, package, read_source, token_colors, write_pdf
+from .morph_test import BUILDER_DIR  # noqa: F401  (tests locate the builder through doc and sheet)
 from .package import DOC_STYLES
 
 DOC_KEYS = {"title", "subtitle", "language", "blocks"}
