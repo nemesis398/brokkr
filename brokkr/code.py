@@ -81,6 +81,8 @@ def syntax(pkg):
             if ttype is None:
                 raise CodeError(f"{SYNTAX}: {name!r} is no Pygments token type (Keyword, Name.Tag, "
                                 f"Literal.String, Comment ...)")
+            if not isinstance(color, str):
+                raise CodeError(f"{SYNTAX}.{name}: {color!r} is not a color name (a role or a brand color)")
             try:
                 out[ttype] = pkg.color(color)
             except PackageError as e:
@@ -161,8 +163,10 @@ def freeze_svg(ansi, pkg, size_pt, padding_pt):
                                env={"PATH": "/nonexistent", "HOME": tmp, "TERM": "dumb"}, timeout=FREEZE_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise CodeError(f"freeze did not finish within {FREEZE_TIMEOUT} s") from None
-        if r.returncode or not out.is_file():
+        if r.returncode:
             raise CodeError(f"freeze failed ({r.returncode}): {(r.stderr or r.stdout).strip()[:300]}")
+        if not out.is_file():
+            raise CodeError("freeze finished but wrote no SVG")
         svg = out.read_text(encoding="utf-8")
     # text without a color of its own (terminal output between its escapes) in the code's text color
     svg = re.sub(r"<g\b[^>]*\bfont-family=[^>]*>",
@@ -187,5 +191,8 @@ def png(svg, width_px, height_px):
         rsvg = shutil.which("rsvg-convert")
         if not rsvg:
             raise CodeError("a code image needs cairosvg or rsvg-convert for its PNG (nix shell nixpkgs#librsvg)")
-        return subprocess.run([rsvg, "-w", str(width_px), "-h", str(height_px)], input=svg,
-                              capture_output=True, check=True).stdout
+        r = subprocess.run([rsvg, "-w", str(width_px), "-h", str(height_px)], input=svg, capture_output=True)
+        if r.returncode or not r.stdout:
+            raise CodeError(f"rsvg-convert failed ({r.returncode}): "
+                            f"{r.stderr.decode('utf-8', 'replace').strip()[:300]}")
+        return r.stdout

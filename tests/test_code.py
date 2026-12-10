@@ -129,6 +129,24 @@ def test_a_pygments_style_name_colors_from_that_style(tmp_path, variant):
     assert color["def"] in xml
 
 
+def test_a_style_color_on_a_code_boxs_fill_is_refused(tmp_path, variant):
+    variant("monokai")
+    out = one(tmp_path, {"text": PY, "code": True, "lang": "python"})
+    keyword = {t.strip(): c for line in colored(out) for t, c in line if t.strip()}["def"]
+    with zipfile.ZipFile(out) as zin:
+        items = {i.filename: zin.read(i.filename) for i in zin.infolist()}
+    root = etree.fromstring(items["ppt/slides/slide1.xml"])
+    sp = next(sp for sp in root.iter("{*}sp") if sp.find(".//{*}cNvPr").get("name").startswith("Code"))
+    sp.find("{*}spPr/{*}solidFill/{*}srgbClr").set("val", keyword)  # the box fill, not a run
+    items["ppt/slides/slide1.xml"] = etree.tostring(root, xml_declaration=True, encoding="UTF-8",
+                                                    standalone=True)
+    with zipfile.ZipFile(out, "w") as zout:
+        for name, data in items.items():
+            zout.writestr(name, data)
+    assert [p for p in deck.check_pptx(out) if keyword in p] == [
+        f"slide 1: color #{keyword} is not in the package's tokens"]
+
+
 def test_a_style_color_outside_a_code_box_is_still_refused(tmp_path, variant):
     variant("monokai")
     out = one(tmp_path, {"text": PY, "code": True, "lang": "python"})
@@ -167,6 +185,8 @@ def test_lang_and_image_belong_to_code_only(tmp_path):
     ({"Keyword": "no-such-color"}, "no-such-color"),
     ({"Keywrd": "signal"}, "'Keywrd' is no Pygments token type"),
     (["Keyword"], "a Pygments style name or a map"),
+    ({"Keyword": ["signal"]}, "Keyword: .* is not a color name"),
+    ({"Keyword": {"hex": "#FF0000"}}, "Keyword: .* is not a color name"),
 ])
 def test_a_bad_syntax_theme_is_refused_by_name(tmp_path, variant, syntax, match):
     variant(syntax)
@@ -271,3 +291,48 @@ def test_freeze_does_not_wait_on_an_open_stdin():
         for fd in (saved, read, write):
             os.close(fd)
     assert b"a: b" in svg and w > 0 and h > 0
+
+
+# --- freeze and rsvg-convert failing: refused by name, the element named ----------------
+
+FREEZE_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40">'
+              '<g font-family="x" fill="#000000"><text><tspan>a: b</tspan></text></g></svg>')
+
+FREEZE_SVG_NO_SIZE = FREEZE_SVG.replace(' width="120" height="40"', "")
+
+
+def fake(tmp_path, monkeypatch, name, body):
+    """A Python script named `name` first on PATH; `out` is its --output argument."""
+    import os
+    import sys
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    exe = bindir / name
+    exe.write_text(f"#!{sys.executable}\nimport sys, time\nargs = sys.argv[1:]\n"
+                   f"out = args[args.index('--output') + 1] if '--output' in args else None\n{body}\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ.get('PATH', '')}")
+
+
+@pytest.mark.parametrize("body, match", [
+    ("time.sleep(30)", "freeze did not finish within 0.5 s"),
+    ("sys.stderr.write('no such font\\n'); sys.exit(3)", r"freeze failed \(3\): no such font"),
+    ("sys.exit(0)", "freeze finished but wrote no SVG"),
+    (f"open(out, 'w').write({FREEZE_SVG_NO_SIZE!r})",
+     "freeze wrote an SVG without its width and height"),
+])
+def test_a_failing_freeze_is_refused_naming_the_element(tmp_path, monkeypatch, body, match):
+    fake(tmp_path, monkeypatch, "freeze", body)
+    monkeypatch.setattr(code, "FREEZE_TIMEOUT", 0.5)
+    with pytest.raises(deck.DeckError, match=f"^slide 1, element 2: {match}"):
+        build(tmp_path, [{"type": "content", "claim": "The role sets two variables.", "elements": [
+            "The role sets two variables:", {"text": CODE, "code": True, "lang": "yaml", "image": True}]}])
+
+
+def test_a_failing_rsvg_convert_is_refused_naming_the_element(tmp_path, monkeypatch):
+    import sys
+    fake(tmp_path, monkeypatch, "freeze", f"open(out, 'w').write({FREEZE_SVG!r})")
+    fake(tmp_path, monkeypatch, "rsvg-convert", "sys.stderr.write('cannot parse\\n'); sys.exit(1)")
+    monkeypatch.setitem(sys.modules, "cairosvg", None)  # import cairosvg raises ImportError
+    with pytest.raises(deck.DeckError, match=r"^slide 1, element 1: rsvg-convert failed \(1\): cannot parse"):
+        one(tmp_path, {"text": CODE, "code": True, "lang": "yaml", "image": True})

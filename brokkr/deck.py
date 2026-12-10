@@ -546,7 +546,7 @@ def _fill_slots(slide, phs, by_slot, where, lang, chapter, steps, used):
         after = None
         for i, el in codes:
             draw = _code_image if el["image"] else _code_box
-            box = draw(slide, phs[idx], el, lang, where, below_text=bool(texts), after=after)
+            box = draw(slide, phs[idx], el, lang, f"{where}, element {i}", below_text=bool(texts), after=after)
             _, y, _, cy = _box(box)
             after = y + cy
             if el["click"]:
@@ -1000,6 +1000,15 @@ def _is_code(shape):
 def _in_code(el):
     """Whether an element sits inside a code box the builder drew."""
     return any(_is_marked(_Shape(sp), CODE_URI) for sp in el.iterancestors(f"{P}sp"))
+
+
+def _on_code_run(el):
+    """Whether a color element is the fill of a run (or a paragraph end) in a code box the
+    builder drew; the box's own fill and line are not."""
+    fill = el.getparent()
+    holder = fill.getparent() if fill is not None else None
+    return (fill is not None and fill.tag == f"{A}solidFill" and holder is not None
+            and holder.tag in (f"{A}rPr", f"{A}endParaRPr") and _in_code(el))
 
 
 class _Shape:  # the one attribute _is_marked reads
@@ -2062,7 +2071,7 @@ def check_pptx(pptx: Path) -> list:
         for el in slide._element.iter():
             tag = el.tag.split("}")[-1] if isinstance(el.tag, str) else ""
             if (tag == "srgbClr" and el.get("val", "").upper() not in allowed
-                    and not (el.get("val", "").upper() in syntax_colors and _in_code(el))):
+                    and not (el.get("val", "").upper() in syntax_colors and _on_code_run(el))):
                 problems.append(f"{where}: color #{el.get('val')} is not in the package's tokens")
             elif tag in ("sysClr", "prstClr", "scrgbClr", "hslClr"):
                 problems.append(f"{where}: color {tag} is not a token color")
