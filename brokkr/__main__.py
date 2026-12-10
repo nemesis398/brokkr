@@ -7,6 +7,7 @@
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
     python3 -m brokkr palette [--package DIR] [--out FILE]   (diagram profile for galdr's diagram skill)
+    python3 -m brokkr icons [--package DIR] SOURCE OUT_DIR [--set web,pwa,android,ios]
 
 Without --package it takes BROKKR_PACKAGE, then the package brokkr is vendored into.
 """
@@ -14,7 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, palette, sheet
+from . import deck, doc, icons, palette, sheet
 from .package import PackageError, discover
 
 
@@ -37,6 +38,11 @@ def _parser():
     pal = tools.add_parser("palette", help="the package's diagram palette as a diagram-skill profile")
     pal.add_argument("--package", metavar="DIR")
     pal.add_argument("--out", metavar="FILE")
+    ic = tools.add_parser("icons", help="web, PWA, Android and iOS icons from one square source")
+    ic.add_argument("--package", metavar="DIR")
+    ic.add_argument("--set", default=",".join(icons.SETS), help="comma separated: " + ", ".join(icons.SETS))
+    ic.add_argument("source")
+    ic.add_argument("out_dir")
     return p
 
 
@@ -65,6 +71,11 @@ def main(argv=None):
             print(palette.write(discover(a.package), a.out))
             return 0
         deck.use(discover(a.package))
+        if a.tool == "icons":
+            for p in icons.export(deck.package(), Path(a.source), Path(a.out_dir),
+                                  [x for x in a.set.split(",") if x]):
+                print(p)
+            return 0
         if a.tool != "deck":
             return _office(a)
         if a.cmd == "build":
@@ -80,7 +91,7 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
-    except (deck.DeckError, doc.DocError, sheet.SheetError, PackageError, FileNotFoundError) as e:
+    except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
 
