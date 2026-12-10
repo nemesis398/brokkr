@@ -3,6 +3,7 @@ import pytest
 import yaml
 
 from brokkr import deck
+from brokkr import package as package_module
 from brokkr.__main__ import main
 
 DECK = {"title": "Test deck", "mode": "show", "language": "en",
@@ -19,6 +20,11 @@ def test_deck_build_and_check_take_the_package(plain, tmp_path, capsys):
 
 def test_without_a_package_the_command_says_how_to_give_one(tmp_path, monkeypatch):
     monkeypatch.delenv("BROKKR_PACKAGE", raising=False)
+    # Vendored into a package, brokkr finds that package's design.yaml above itself, so
+    # the search starts from a copy of brokkr with no package around it; and whatever
+    # main() sets as the package in use, the next test gets the fixture's back.
+    monkeypatch.setattr(package_module, "__file__", str(tmp_path / "brokkr" / "package.py"))
+    monkeypatch.setattr(deck, "_PACKAGE", deck._PACKAGE)
     with pytest.raises(SystemExit, match="no design package"):
         main(["deck", "check", str(tmp_path / "x.pptx")])
 
