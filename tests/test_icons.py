@@ -144,3 +144,36 @@ def test_cli(plain, tmp_path, capsys):
     assert str(out / "manifest.webmanifest") in capsys.readouterr().out
     with pytest.raises(SystemExit, match="watch"):
         main(["icons", "--package", str(plain.root), str(svg_source(tmp_path)), str(out), "--set", "watch"])
+
+
+def exported(plain, tmp_path, sets):
+    out = tmp_path / "out"
+    icons.export(plain, png_source(tmp_path), out, sets)
+    return out
+
+
+def test_check_is_silent_on_a_sound_export(plain, tmp_path):
+    out = exported(plain, tmp_path, ["web", "android", "ios"])
+    assert icons.check([p for p in out.rglob("*") if p.is_file()]) == []
+
+
+def test_check_reports_a_mis_sized_png(plain, tmp_path):
+    out = exported(plain, tmp_path, ["android"])
+    path = out / "mipmap-hdpi" / "ic_launcher.png"
+    Image.new("RGB", (70, 70)).save(path)
+    assert icons.check([path]) == [f"{path}: 70x70, not 72x72"]
+
+
+def test_check_reports_an_ico_missing_a_size(plain, tmp_path):
+    out = exported(plain, tmp_path, ["web"])
+    path = out / "favicon.ico"
+    Image.new("RGBA", (32, 32)).save(path, sizes=[(16, 16), (32, 32)])
+    [problem] = icons.check([path])
+    assert problem.startswith(f"{path}: the icon holds ") and "(48, 48)" not in problem.split("not")[0]
+
+
+def test_check_reports_an_ios_png_with_alpha(plain, tmp_path):
+    out = exported(plain, tmp_path, ["ios"])
+    path = out / "AppIcon.appiconset" / "Icon-App-20x20@1x.png"
+    Image.new("RGBA", (20, 20)).save(path)
+    assert icons.check([path]) == [f"{path}: has an alpha channel (RGBA), the App Store refuses it"]
