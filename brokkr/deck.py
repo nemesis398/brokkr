@@ -2136,11 +2136,31 @@ def check_pptx(pptx: Path) -> list:
 
 # --- the render ---------------------------------------------------------------
 
+def _render_tools(error):
+    """The paths of pdftoppm and podman, or `error` naming the one that is missing."""
+    found = [shutil.which(n) for n in ("pdftoppm", "podman")]
+    if not found[0]:
+        raise error("pdftoppm is not on PATH (nix shell nixpkgs#poppler-utils)")
+    if not found[1]:
+        raise error("podman is not on PATH; the render runs Document Builder in a container")
+    return found
+
+
+def _last_line(text):
+    lines = [l for l in (text or "").splitlines() if l.strip()]
+    return lines[-1].strip()[:300] if lines else "no output"
+
+
+def _pdf_to_png(pdftoppm, pdf, prefix, dpi, error):
+    r = subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(pdf), str(prefix)], capture_output=True, text=True)
+    if r.returncode:
+        raise error(f"pdftoppm failed (exit {r.returncode}): {_last_line(r.stderr)}")
+
+
 def render(pptx: Path, out_dir: Path, dpi: int = 80) -> list:
     """One PNG per slide (out_dir/slide-N.png) through Document Builder, PDF and pdftoppm."""
-    pdftoppm = shutil.which("pdftoppm")
-    if not pdftoppm:
-        raise RuntimeError("pdftoppm is not on PATH (nix shell nixpkgs#poppler-utils)")
+    _open_pptx(pptx)
+    pdftoppm, podman = _render_tools(DeckError)
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     for old in out_dir.glob("slide-*.png"):
@@ -2151,12 +2171,11 @@ def render(pptx: Path, out_dir: Path, dpi: int = 80) -> list:
         (work / "run.docbuilder").write_text(
             'builder.OpenFile("/work/in.pptx", "pptx");\n'
             'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
-        r = subprocess.run(["podman", "run", "--rm", "--network=none",
+        r = subprocess.run([podman, "run", "--rm", "--network=none",
                             "-v", f"{morph_test.BUILDER_DIR / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z", morph_test.IMAGE,
                             "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"],
                            capture_output=True, text=True)
         if not (work / "out.pdf").exists():
-            raise RuntimeError(f"Document Builder wrote no PDF (exit {r.returncode}): {r.stderr[-800:]}")
-        subprocess.run([pdftoppm, "-png", "-r", str(dpi), str(work / "out.pdf"), str(out_dir / "slide")],
-                       check=True)
+            raise DeckError(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
+        _pdf_to_png(pdftoppm, work / "out.pdf", out_dir / "slide", dpi, DeckError)
     return sorted(out_dir.glob("slide-*.png"))

@@ -130,3 +130,60 @@ def test_a_package_whose_tokens_are_malformed_is_refused_in_one_line(plain, tmp_
     src.write_text(yaml.safe_dump(DECK), encoding="utf-8")
     message = refused(["deck", "build", "--package", str(root), str(src), str(tmp_path / "out.pptx")])
     assert "paths.tokens" in message and match in message
+
+
+OFFICE_SOURCES = {
+    "doc": {"title": "A note", "language": "en", "blocks": [{"type": "paragraph", "text": "One line."}]},
+    "sheet": {"title": "A book", "language": "en",
+              "sheets": [{"name": "One", "columns": [{"name": "Item"}], "rows": [["a"]]}]}}
+EXT = {"deck": "pptx", "doc": "docx", "sheet": "xlsx"}
+
+
+def built(plain, tmp_path, tool):
+    """A real file of the tool's type, built through the CLI."""
+    src = tmp_path / f"{tool}-src.yaml"
+    src.write_text(yaml.safe_dump(DECK if tool == "deck" else OFFICE_SOURCES[tool]), encoding="utf-8")
+    out = tmp_path / f"good.{EXT[tool]}"
+    assert main([tool, "build", "--package", str(plain.root), str(src), str(out)]) == 0
+    return out
+
+
+def wrong_file(plain, tmp_path, tool, kind):
+    """A file named for `tool` that is not of its type, or no file at all."""
+    path = tmp_path / f"bad.{EXT[tool]}"
+    if kind == "missing":
+        return path
+    if kind == "text":
+        path.write_bytes(b"no office file at all\n")
+    elif kind == "empty zip":
+        path.write_bytes(b"PK\x05\x06" + b"\0" * 18)
+    else:  # a real file of another office type
+        other = next(t for t in ("deck", "doc", "sheet") if t != tool)
+        shutil.copy(built(plain, tmp_path, other), path)
+    return path
+
+
+KINDS = ["missing", "text", "empty zip", "other type"]
+
+
+def assert_one_line(message, path):
+    assert str(path) in message and "Traceback" not in message and "\n" not in message, message
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("tool, cmd", [("doc", "check"), ("sheet", "check"), ("doc", "render"), ("sheet", "render"),
+                                       ("deck", "render")])
+def test_a_wrong_type_or_missing_file_is_refused_in_one_line(plain, tmp_path, tool, cmd, kind):
+    path = wrong_file(plain, tmp_path, tool, kind)
+    argv = [tool, cmd, "--package", str(plain.root), str(path)] + ([str(tmp_path / "png")] if cmd == "render" else [])
+    assert_one_line(refused(argv), path)
+
+
+@pytest.mark.parametrize("tool", SOURCES)
+@pytest.mark.parametrize("missing", ["pdftoppm", "podman"])
+def test_render_without_pdftoppm_or_the_builder_is_refused_in_one_line(plain, tmp_path, monkeypatch, tool, missing):
+    path = built(plain, tmp_path, tool)
+    real = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **k: None if name == missing else real(name, *a, **k))
+    message = refused([tool, "render", "--package", str(plain.root), str(path), str(tmp_path / "png")])
+    assert missing in message and "Traceback" not in message
