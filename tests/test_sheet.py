@@ -1,0 +1,181 @@
+"""sheet.yaml to xlsx on the package's sheet template (the plain fixture's, from openpyxl's default)."""
+import copy
+import datetime
+import shutil
+import zipfile
+
+import pytest
+import yaml
+
+from brokkr import deck, sheet
+from brokkr.package import PackageError
+
+openpyxl = pytest.importorskip("openpyxl")
+
+
+@pytest.fixture(autouse=True)
+def _plain(plain):
+    """The plain package in use (a command-line test may have loaded another copy)."""
+    deck.use(plain)
+
+BASE = {
+    "title": "Testmappe",
+    "language": "de",
+    "sheets": [
+        {"name": "Positionen", "title": "Positionen", "subtitle": "Ein Beispiel", "info": "Stand: 01.01.2027",
+         "columns": [{"name": "Nr.", "type": "int"}, {"name": "Bezeichnung", "type": "text"},
+                     {"name": "Datum", "type": "date"}, {"name": "Betrag", "type": "euro"},
+                     {"name": "Anteil", "type": "percent"}],
+         "rows": [[1, "Alpha", datetime.date(2027, 1, 4), 2000, 0.5], [2, "Beta", datetime.date(2027, 1, 11), 800, 0.2]],
+         "total": ["Betrag"]},
+        {"name": "Notizen", "columns": [{"name": "Text", "type": "text"}], "rows": [["eins"], ["zwei"]]},
+    ],
+}
+
+
+def write(tmp_path, data):
+    p = tmp_path / "sheet.yaml"
+    p.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return p
+
+
+@pytest.fixture
+def built(tmp_path):
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    return out
+
+
+def test_the_sheets_are_read_back_on_the_templates_styles(built):
+    wb = openpyxl.load_workbook(built)
+    assert wb.sheetnames == ["Positionen", "Notizen"]
+    ws = wb["Positionen"]
+    assert (ws["A1"].value, ws["A1"].style) == ("Positionen", "Sheet Title")
+    assert ws["A2"].style == "Sheet Subtitle" and ws["A3"].style == "Sheet Info"
+    assert [c.value for c in ws[5]] == ["Nr.", "Bezeichnung", "Datum", "Betrag", "Anteil"]
+    assert {c.style for c in ws[5]} == {"Table Head"}
+    assert ws["C6"].style == "Day" and ws["C6"].value == datetime.datetime(2027, 1, 4)
+    assert ws["D6"].style == "Money" and ws["E6"].style == "Share"
+    assert ws["B8"].value == "Total" and ws["D8"].value == "=SUM(D6:D7)" and ws["D8"].style == "Total Row"
+    assert ws.freeze_panes == "A6"
+    assert {s.name for s in wb._named_styles} >= {c.style for r in ws.iter_rows() for c in r}
+    assert wb["Notizen"]["A1"].value == "Text"
+    assert wb.properties.title == "Testmappe"
+    assert sheet.check_xlsx(built) == []
+
+
+@pytest.mark.parametrize("mutate,match", [
+    (lambda d: d.update(size=9), "unknown key"),
+    (lambda d: d["sheets"][0].update(color="FF0000"), "unknown key"),
+    (lambda d: d["sheets"][0]["columns"][0].update(font="Comic Sans"), "unknown key"),
+    (lambda d: d["sheets"][0]["columns"][0].update(type="bunt"), "type"),
+    (lambda d: d["sheets"][0]["rows"].append([1, "x"]), "row"),
+    (lambda d: d["sheets"][0]["rows"].__setitem__(0, ["eins", "Alpha", datetime.date(2027, 1, 4), 1, 0.1]), "int"),
+    (lambda d: d["sheets"][0].update(total=["Gibt es nicht"]), "total"),
+    (lambda d: d["sheets"][0].update(total=["Bezeichnung"]), "total"),
+    (lambda d: d["sheets"][1].update(name="Positionen"), "name"),
+    (lambda d: d["sheets"][1].update(name="Zu[lang]"), "name"),
+    (lambda d: d.update(sheets=[]), "sheets"),
+    (lambda d: d.update(language="fr"), "language"),
+])
+def test_the_source_is_refused(tmp_path, mutate, match):
+    data = copy.deepcopy(BASE)
+    mutate(data)
+    with pytest.raises(sheet.SheetError, match=match):
+        sheet.build_xlsx(write(tmp_path, data), tmp_path / "x.xlsx")
+    assert not (tmp_path / "x.xlsx").exists()
+
+
+def test_a_size_below_the_templates_is_found(built):
+    wb = openpyxl.load_workbook(built)
+    c = wb["Positionen"]["B6"]
+    from copy import copy
+    f = copy(c.font)
+    f.sz = 8
+    c.font = f
+    wb.save(built)
+    assert any("below" in p for p in sheet.check_xlsx(built))
+
+
+def test_a_color_outside_the_tokens_is_found(built):
+    from openpyxl.styles import PatternFill
+    wb = openpyxl.load_workbook(built)
+    wb["Positionen"]["B6"].fill = PatternFill("solid", fgColor="FF0000")
+    wb.save(built)
+    assert any("FF0000" in p for p in sheet.check_xlsx(built))
+
+
+def test_a_cell_off_the_templates_styles_is_found(built):
+    from openpyxl.styles import NamedStyle
+    wb = openpyxl.load_workbook(built)
+    wb.add_named_style(NamedStyle(name="Eigen"))
+    wb["Positionen"]["B6"].style = "Eigen"
+    wb.save(built)
+    assert any("style" in p for p in sheet.check_xlsx(built))
+
+
+@pytest.mark.skipif(not (shutil.which("podman") and shutil.which("pdftoppm") and sheet.BUILDER_DIR.exists()),
+                    reason="render needs podman, pdftoppm and Document Builder (BROKKR_BUILDER_DIR)")
+def test_render_gives_a_png_per_page(built, tmp_path):
+    pngs = sheet.render(built, tmp_path / "png")
+    assert pngs and all(p.stat().st_size > 2000 for p in pngs)
+
+
+def test_text_that_starts_with_an_equals_sign_stays_text(tmp_path):
+    data = copy.deepcopy(BASE)
+    s = data["sheets"][0]
+    s["title"] = "=> siehe unten"
+    s["columns"][1]["name"] = "=SUMME(A1:A9)"
+    s["rows"][0][1] = '=HYPERLINK("http://example.invalid","x")'
+    out = tmp_path / "eq.xlsx"
+    sheet.build_xlsx(write(tmp_path, data), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    for ref, text in (("A1", "=> siehe unten"), ("B5", "=SUMME(A1:A9)"), ("B6", s["rows"][0][1])):
+        assert (ws[ref].value, ws[ref].data_type) == (text, "s"), ref
+    assert ws["D8"].data_type == "f"  # the builder's own total stays a formula
+    with zipfile.ZipFile(out) as z:
+        assert "<f>" not in z.read("xl/worksheets/sheet1.xml").decode().replace("<f>SUM(D6:D7)</f>", "")
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
+def test_nan_and_infinity_are_not_numbers(tmp_path, bad):
+    data = copy.deepcopy(BASE)
+    data["sheets"][0]["rows"][0][3] = bad
+    with pytest.raises(sheet.SheetError, match="not a euro"):
+        sheet.validate(sheet.load_yaml(write(tmp_path, data).read_text(encoding="utf-8")))
+
+
+# --- what the package decides --------------------------------------------------
+
+def test_the_styles_formats_and_total_label_come_from_the_package(plain, tmp_path, monkeypatch):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["int"]["format"] = "000"
+    styles["columns"]["euro"] = {"style": "Normal", "format": "0.0"}
+    styles.update(head="Sheet Info", total_label="Sum")
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["A6"].number_format == "000" and (ws["D6"].style, ws["D6"].number_format) == ("Normal", "0.0")
+    assert ws["A5"].style == "Sheet Info" and ws["B8"].value == "Sum"
+
+
+def test_a_sheet_style_the_template_lacks_is_refused(plain, tmp_path, monkeypatch):
+    monkeypatch.setitem(plain.data["styles"], "sheet", dict(plain.get("styles.sheet"), head="Nowhere"))
+    with pytest.raises(sheet.SheetError, match="Nowhere"):
+        sheet.build_xlsx(write(tmp_path, BASE), tmp_path / "x.xlsx")
+    assert not (tmp_path / "x.xlsx").exists()
+
+
+def test_a_source_without_language_takes_the_packages_default(plain, monkeypatch):
+    data = {k: v for k, v in BASE.items() if k != "language"}
+    assert sheet.validate(data)["language"] == "de"
+    monkeypatch.delitem(plain.data["rules"], "default_language")
+    with pytest.raises(sheet.SheetError, match="language is one of"):
+        sheet.validate(data)
+
+
+def test_a_package_without_a_sheet_template_is_named(plain, tmp_path, monkeypatch):
+    monkeypatch.setitem(plain.data["paths"], "sheet_template", "nowhere.xltx")
+    with pytest.raises(PackageError, match="paths.sheet_template not found"):
+        sheet.build_xlsx(write(tmp_path, BASE), tmp_path / "x.xlsx")

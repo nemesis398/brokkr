@@ -42,3 +42,22 @@ def test_the_max_elements_rule_comes_from_the_package(monkeypatch):
     monkeypatch.setitem(deck.package().data["rules"], "max_elements", 2)
     with pytest.raises(deck.DeckError, match="more than 2"):
         deck.validate(dict(DECK, slides=[dict(DECK["slides"][0], elements=["a", "b", "c"])]))
+
+
+@pytest.mark.parametrize("tool, src, out", [
+    ("doc", {"title": "A note", "language": "en", "blocks": [{"type": "paragraph", "text": "One line."}]}, "out.docx"),
+    ("sheet", {"title": "A book", "language": "en",
+               "sheets": [{"name": "One", "columns": [{"name": "Item"}], "rows": [["a"]]}]}, "out.xlsx")])
+def test_doc_and_sheet_build_and_check_take_the_package(plain, tmp_path, capsys, tool, src, out):
+    path = tmp_path / f"{tool}.yaml"
+    path.write_text(yaml.safe_dump(src), encoding="utf-8")
+    assert main([tool, "build", "--package", str(plain.root), str(path), str(tmp_path / out)]) == 0
+    assert main([tool, "check", "--package", str(plain.root), str(tmp_path / out)]) == 0
+    assert capsys.readouterr().out.strip() == "ok"
+
+
+def test_a_refused_doc_source_exits_with_its_message(plain, tmp_path):
+    path = tmp_path / "doc.yaml"
+    path.write_text("title: A note\nblocks: []\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="blocks are missing"):
+        main(["doc", "build", "--package", str(plain.root), str(path), str(tmp_path / "out.docx")])

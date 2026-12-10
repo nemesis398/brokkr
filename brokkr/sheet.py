@@ -1,0 +1,260 @@
+"""One sheet source (sheet.yaml) to an xlsx on the design package's sheet template.
+
+Every cell takes one of the template's named cell styles, which the package names under
+styles.sheet (title, subtitle, info, head, total, and per column type a style and an
+optional number format); the builder sets no font, size or color. After the build,
+check_xlsx() reads the result back and the build is refused when a cell is off the
+template's styles, below its style's size, or in a color outside the package's tokens.
+
+  python3 -m brokkr sheet build [--package DIR] SHEET.yaml OUT.xlsx
+  python3 -m brokkr sheet check [--package DIR] OUT.xlsx
+  python3 -m brokkr sheet render [--package DIR] OUT.xlsx PNG_DIR   (needs podman and pdftoppm)
+"""
+import datetime
+import math
+import re
+from pathlib import Path
+
+from .deck import LANGUAGES, _plain, load_yaml, package, token_colors
+from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
+from .package import SHEET_COLUMNS, SHEET_STYLES
+
+SHEET_KEYS = {"name", "title", "subtitle", "info", "columns", "rows", "total"}
+BOOK_KEYS = {"title", "language", "sheets"}
+COLUMN_KEYS = {"name", "type", "width"}
+TYPES = SHEET_COLUMNS  # each takes its cell style and number format from styles.sheet.columns
+NUMERIC = {"int", "number", "euro", "percent"}
+BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
+
+
+class SheetError(ValueError):
+    """The sheet source or the built workbook leaves the template."""
+
+
+def template_path():
+    """The package's sheet template (paths.sheet_template)."""
+    return package().path("sheet_template")
+
+
+def _style(key):
+    return package().get(f"styles.sheet.{key}")
+
+
+def _column_style(kind):
+    """(cell style, number format or None) of a column type."""
+    spec = _style(f"columns.{kind}")
+    return spec["style"], spec.get("format")
+
+
+# --- the source ---------------------------------------------------------------
+
+def _text(value, where, key, required=True):
+    if value is None and not required:
+        return None
+    if not isinstance(value, str) or (required and not value.strip()):
+        raise SheetError(f"{where}: {key} is a text" + (" and not empty" if required else ""))
+    try:
+        return _plain(value, where, key)
+    except ValueError as e:
+        raise SheetError(str(e)) from None
+
+
+def _cell(value, col, where):
+    t = col["type"]
+    if value is None:
+        return None
+    ok = {
+        "text": isinstance(value, str),
+        "int": isinstance(value, int) and not isinstance(value, bool),
+        "number": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "euro": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "percent": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "date": isinstance(value, datetime.date),
+    }[t]
+    if ok and isinstance(value, float) and not math.isfinite(value):
+        ok = False  # YAML's .nan and .inf are floats, and no figure a sheet can show
+    if not ok:
+        raise SheetError(f"{where}: {value!r} is not a {t} (column {col['name']!r})")
+    if t == "text":
+        _text(value, where, "cell")
+    if t == "date" and not isinstance(value, datetime.datetime):
+        value = datetime.datetime(value.year, value.month, value.day)
+    return value
+
+
+def _sheet(s, where, seen):
+    if not isinstance(s, dict):
+        raise SheetError(f"{where}: a sheet is a mapping")
+    extra = set(s) - SHEET_KEYS
+    if extra:
+        raise SheetError(f"{where}: " + UNKNOWN.format(sorted(extra)))
+    name = _text(s.get("name"), where, "name")
+    if len(name) > 31 or BAD_SHEET_CHARS.search(name) or name.lower() in seen:
+        raise SheetError(f"{where}: name {name!r} is longer than 31 characters, holds one of []:*?/\\ or repeats")
+    seen.add(name.lower())
+    cols = s.get("columns")
+    if not isinstance(cols, list) or not cols:
+        raise SheetError(f"{where}: columns are missing")
+    columns = []
+    for c in cols:
+        if not isinstance(c, dict):
+            raise SheetError(f"{where}: a column is a mapping with a name and a type")
+        extra = set(c) - COLUMN_KEYS
+        if extra:
+            raise SheetError(f"{where}: " + UNKNOWN.format(sorted(extra)))
+        if c.get("type", "text") not in TYPES:
+            raise SheetError(f"{where}: column type is one of {sorted(TYPES)}")
+        w = c.get("width")
+        if w is not None and not (isinstance(w, int) and not isinstance(w, bool) and 4 <= w <= 100):
+            raise SheetError(f"{where}: width is 4 to 100")
+        columns.append({"name": _text(c.get("name"), where, "column name"), "type": c.get("type", "text"), "width": w})
+    rows = s.get("rows")
+    if not isinstance(rows, list):
+        raise SheetError(f"{where}: rows are missing")
+    out_rows = []
+    for n, r in enumerate(rows, 1):
+        if not isinstance(r, list) or len(r) != len(columns):
+            raise SheetError(f"{where}: row {n} needs {len(columns)} cells")
+        out_rows.append([_cell(v, columns[i], f"{where} row {n}") for i, v in enumerate(r)])
+    total = s.get("total", [])
+    names = [c["name"] for c in columns]
+    if not isinstance(total, list) or any(t not in names or columns[names.index(t)]["type"] not in NUMERIC for t in total):
+        raise SheetError(f"{where}: total names numeric columns of this sheet ({sorted(NUMERIC)})")
+    return {"name": name, "columns": columns, "rows": out_rows, "total": total,
+            **{k: _text(s.get(k), where, k, required=False) for k in ("title", "subtitle", "info")}}
+
+
+def validate(data):
+    """The normalized source, or a SheetError naming the offending place."""
+    if not isinstance(data, dict):
+        raise SheetError("workbook: the source is a mapping")
+    extra = set(data) - BOOK_KEYS
+    if extra:
+        raise SheetError("workbook: " + UNKNOWN.format(sorted(extra)))
+    language = data.get("language", package().get("rules.default_language", None))
+    if language not in LANGUAGES:
+        raise SheetError(f"workbook: language is one of {sorted(LANGUAGES)}")
+    sheets = data.get("sheets")
+    if not isinstance(sheets, list) or not sheets:
+        raise SheetError("workbook: sheets are missing")
+    seen = set()
+    return {"title": _text(data.get("title"), "workbook", "title"), "language": language,
+            "sheets": [_sheet(s, f"sheet {n}", seen) for n, s in enumerate(sheets, 1)]}
+
+
+# --- the build ----------------------------------------------------------------
+
+def _put(ws, row, col, value):
+    """Write a source value into a cell; a text stays text even when it starts with '=' (openpyxl
+    would write it as a live formula: an injection, or an invalid formula for '=> siehe unten')."""
+    cell = ws.cell(row, col, value)
+    if isinstance(value, str):
+        cell.data_type = "s"
+    return cell
+
+
+def _fill_sheet(ws, s):
+    from openpyxl.utils import get_column_letter as L
+    row = 1
+    for key in ("title", "subtitle", "info"):
+        if s[key]:
+            _put(ws, row, 1, s[key]).style = _style(key)
+            row += 1
+    head = row + 1 if row > 1 else 1
+    cols = s["columns"]
+    for i, c in enumerate(cols, 1):
+        _put(ws, head, i, c["name"]).style = _style("head")
+        longest = max([len(c["name"])] + [len(str(r[i - 1])) for r in s["rows"] if isinstance(r[i - 1], str)])
+        ws.column_dimensions[L(i)].width = c["width"] or min(max(longest + 3, 10), 60)
+    for n, r in enumerate(s["rows"], head + 1):
+        for i, v in enumerate(r, 1):
+            style, fmt = _column_style(cols[i - 1]["type"])
+            cell = _put(ws, n, i, v)
+            cell.style = style
+            if fmt:
+                cell.number_format = fmt
+    first, last = head + 1, head + len(s["rows"])
+    if s["total"] and s["rows"]:
+        tr = last + 1
+        label = next((i for i, c in enumerate(cols, 1) if c["type"] == "text" and c["name"] not in s["total"]), None)
+        for i, c in enumerate(cols, 1):
+            cell = ws.cell(tr, i)
+            cell.style = _style("total")
+            if c["name"] in s["total"]:
+                cell.value = f"=SUM({L(i)}{first}:{L(i)}{last})"
+                cell.number_format = ws.cell(last, i).number_format if last >= first else "General"
+            elif i == label:
+                cell.value = _style("total_label")
+    if s["rows"]:
+        ws.auto_filter.ref = f"A{head}:{L(len(cols))}{last}"
+    ws.freeze_panes = f"A{head + 1}"
+
+
+def build_xlsx(sheet: Path, out: Path) -> None:
+    """Build OUT from the sheet source on the package's template; refuse what leaves the template."""
+    import openpyxl
+    sheet, out = Path(sheet), Path(out)
+    data = validate(load_yaml(sheet.read_text(encoding="utf-8")))
+    wb = openpyxl.load_workbook(str(package().file("sheet_template")))
+    have = {s.name for s in wb._named_styles}
+    wanted = [_style(k) for k in SHEET_STYLES if k != "total_label"] + [_column_style(k)[0] for k in TYPES]
+    missing = sorted({w for w in wanted if w not in have})
+    if missing:
+        raise SheetError(f"styles.sheet names {missing}, which the sheet template does not hold")
+    wb.template = False
+    for ws in list(wb.worksheets):
+        wb.remove(ws)
+    wb.defined_names.clear()
+    for s in data["sheets"]:
+        _fill_sheet(wb.create_sheet(s["name"]), s)
+    wb.properties.title = data["title"]
+    wb.properties.language = LANGUAGES[data["language"]]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(str(out))
+    problems = check_xlsx(out)
+    if problems:
+        out.unlink()
+        raise SheetError("the workbook leaves the template:\n" + "\n".join(problems))
+
+
+# --- the check ----------------------------------------------------------------
+
+def _rgb(color):
+    v = getattr(color, "rgb", None) if color is not None and color.type == "rgb" else None
+    return v[-6:].upper() if isinstance(v, str) else None
+
+
+def check_xlsx(xlsx: Path) -> list:
+    """Every way the built workbook leaves the template, one line each; empty when it does not."""
+    import openpyxl
+    master = {s.name: s for s in openpyxl.load_workbook(str(package().file("sheet_template")))._named_styles}
+    wb = openpyxl.load_workbook(str(xlsx))
+    allowed = token_colors()
+    problems = []
+    for ws in wb:
+        for row in ws.iter_rows():
+            for c in row:
+                if not c.has_style:
+                    continue
+                if c.style not in master:
+                    problems.append(f"{ws.title}!{c.coordinate}: style {c.style!r} is not a style of the template")
+                    continue
+                floor = master[c.style].font.sz
+                if c.font.sz is not None and floor is not None and c.font.sz < floor:
+                    problems.append(f"{ws.title}!{c.coordinate}: size {c.font.sz} pt is below the template's {floor} pt")
+                own = master[c.style]  # a color the template's own style carries (a grey info line) is its own
+                for what, color, own_color in (
+                        ("font", c.font.color, own.font.color),
+                        ("fill", c.fill.fgColor if c.fill.fill_type else None,
+                         own.fill.fgColor if own.fill.fill_type else None)):
+                    v = _rgb(color)
+                    if v and v not in allowed and v != _rgb(own_color):
+                        problems.append(f"{ws.title}!{c.coordinate}: {what} color #{v} is not in the package's tokens")
+                if c.font.name != master[c.style].font.name:
+                    problems.append(f"{ws.title}!{c.coordinate}: font {c.font.name!r} is not the template's")
+    return problems
+
+
+def render(xlsx: Path, out_dir: Path, dpi: int = 80) -> list:
+    return render_pages(xlsx, out_dir, "xlsx", dpi)
+
