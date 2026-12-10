@@ -45,8 +45,8 @@ def _font(rfonts, theme):
         return None
     for attr in ("ascii", "hAnsi"):
         slot = rfonts.get(f"{W}{attr}Theme")
-        if slot and theme.get("major" if slot.startswith("major") else "minor"):
-            return theme["major" if slot.startswith("major") else "minor"]
+        if slot and (themed := theme.get("major" if slot.startswith("major") else "minor")):
+            return themed
         if rfonts.get(f"{W}{attr}"):
             return rfonts.get(f"{W}{attr}")
     return None
@@ -100,8 +100,8 @@ def xlsx_fonts(path):
         return []
     if styles is None:
         return []
-    fonts = [f.find(f"{S}name").get("val") if f.find(f"{S}name") is not None else None
-             for f in styles.findall(f"{S}fonts/{S}font")]
+    names = [f.find(f"{S}name") for f in styles.findall(f"{S}fonts/{S}font")]
+    fonts = [n.get("val") if n is not None else None for n in names]
     xfs = styles.findall(f"{S}cellXfs/{S}xf")
     used = set()
     for sheet in (s for s in sheets if s is not None):
