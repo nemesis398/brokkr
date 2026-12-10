@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `brokkr/builder/` and `brokkr/compositions/`: the builder that made the personal package, its
+  master of twenty-four layouts, its kit of compositions, the doc and sheet templates, the font copy
+  and the renders, moved into brokkr, so a vendored brokkr carries them. A package describes itself
+  in a `builder.Spec` (name, title, `Fonts` with heading, body, an optional display font for the
+  title layouts' script line and an optional code font, a `TypeScale`, an optional `char_em`, and
+  its `Flavor`s, each with its theme colors by place and its page colors by role) and calls
+  `builder.build(spec, dest)`. `packages/personal/build.py` is now such a caller, and its output is
+  byte-identical. The test fixture `tests/fixtures/serif/` is a second one, in a proportional serif.
+
 ## 0.3.0 - 2026-12-10
 
 - `packages/personal/`: the personal design package in two flavors, `mocha/` (`personal-mocha`, dark)

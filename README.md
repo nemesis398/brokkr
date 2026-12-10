@@ -194,6 +194,11 @@ is that folder. The build never fetches the fonts. It checks the fonts and the l
 first, writes each flavor beside the old one and swaps it in when it is whole, so a build that
 fails leaves the committed package as it was. `DEST` defaults to the folder of `build.py`.
 
+`build.py` describes the package in a `brokkr.builder.Spec` and leaves the master, the kit, the
+templates and the fonts to the shared builder in `brokkr/builder/`, whose docstrings hold the
+interface; the kit's compositions live in `brokkr/compositions/`. Another package gets the same
+master and kit by writing its own Spec.
+
 `--renders` draws one PNG per composition into `library/renders/` through `brokkr deck render`,
 so it needs podman, the Document Builder and `pdftoppm`. A build keeps the renders that are
 there and does not make them; run `--renders` after a build that changed a composition.

@@ -71,7 +71,9 @@ class Fonts:
     display     optional: the script line (the subtitle of the Title, Title Band and Title Accent layouts)
     code        optional: design.yaml's code font; None falls back to the body font
     files       paths of the font files copied into fonts/ (every family the package names)
-    license     the path copied to fonts/OFL.txt, or None
+    license     the path of the fonts' license, copied to fonts/<license_name>, or None; the default design.yaml
+                embeds the fonts in an artifact only when the package carries a license
+    license_name   the license's name in fonts/, default OFL.txt
     code_em     the em width design.yaml's code.em gives (0.6 for fixed-width type)
     """
     heading: str
@@ -80,6 +82,7 @@ class Fonts:
     code: Optional[str] = None
     files: tuple = ()
     license: Optional[Path] = None
+    license_name: str = "OFL.txt"
     code_em: float = 0.6
 
     @property
@@ -212,7 +215,7 @@ def default_design(spec, flavor):
         "paths:\n  master: master.pptx\n  tokens: tokens.json\n  library_index: library/index.json\n"
         "  pictograms_index: library/pictograms/index.json\n  kits_dir: [kits]\n  doc_template: doc-template.docx\n"
         "  sheet_template: sheet-template.xltx\n  fonts: fonts\n"
-        "artifact: {embed_fonts: true}\n"
+        f"artifact: {{embed_fonts: {'true' if spec.fonts.license is not None else 'false'}}}\n"
         + LAYOUTS_YAML
         + "roles:\n" + "".join(f"  {k}: {r[k]}\n" for k in DESIGN_ROLES)
         + f"sizes:\n  strip_pt: {s.caption:g}\n  strip_muted_pct: 85\n  display_number_pt: {s.display:g}\n"
@@ -269,14 +272,14 @@ def check_font_files(spec):
 
 
 def build_fonts(dest, spec):
-    """fonts/: the spec's font files and, as OFL.txt, their license."""
+    """fonts/: the spec's font files and their license."""
     check_font_files(spec)
     out = Path(dest) / "fonts"
     out.mkdir(parents=True, exist_ok=True)
     for path in spec.fonts.files:
         shutil.copyfile(path, out / Path(path).name)
     if spec.fonts.license is not None:
-        shutil.copyfile(spec.fonts.license, out / "OFL.txt")
+        shutil.copyfile(spec.fonts.license, out / spec.fonts.license_name)
 
 
 def build_flavor(dest, spec, flavor):
