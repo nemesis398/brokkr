@@ -125,3 +125,12 @@ def test_cli_refusal_is_one_line(pkg_dir):
     with pytest.raises(SystemExit) as e:
         main(["palette", "--package", str(pkg_dir)])
     assert "diagram.tint" in str(e.value) and "\n" not in str(e.value)
+
+
+def test_a_missing_tokens_file_is_named_not_blamed_on_a_color(pkg_dir):
+    pkg = with_diagram(pkg_dir)
+    tokens = yaml.safe_load((pkg_dir / "design.yaml").read_text(encoding="utf-8"))["paths"]["tokens"]
+    (pkg_dir / tokens).unlink()
+    with pytest.raises(PackageError) as e:
+        palette.profile(pkg)
+    assert "tokens" in str(e.value) and "do not hold" not in str(e.value)

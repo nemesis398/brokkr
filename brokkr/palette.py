@@ -28,6 +28,7 @@ def _int(v):
 def _color(pkg, key, name):
     if not isinstance(name, str) or not name:
         raise PackageError(f"{MANIFEST}: {key} is a token color name, not {name!r}")
+    pkg.tokens  # a missing or malformed tokens file is its own error, not a color the tokens lack
     try:
         return "#" + pkg.color(name)
     except PackageError:
