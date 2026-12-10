@@ -233,12 +233,9 @@ def test_text_and_accent_read_on_the_grounds(pkg, request):
     assert contrast(p["text"], p["ground"]) >= 7 and contrast(p["muted"], p["ground"]) >= 4.5
 
 
-def test_every_kit_size_comes_from_the_scale(tmp_path):
+def test_every_kit_size_comes_from_the_scale(scaled):
     """A scale other than the default: every run in the kit takes one of its sizes, none below its caption."""
-    scale = builder.TypeScale(title=40, body={1: 26, 2: 23, 3: 21}, caption=19, display=80, quote=32, number=30)
-    spec = serif.spec(SERIF_DIR)
-    spec.scale = scale
-    root = builder.build_flavor(tmp_path / "paper", spec, "paper")
+    scale, root = scaled
     allowed = {scale.hp(v) for v in (scale.title, scale.caption, scale.display, scale.quote, scale.number,
                                      *scale.body.values())}
     found = {}
@@ -267,6 +264,7 @@ def test_the_fonts_folder_holds_the_serif_and_the_display_font(built):
     names = sorted(p.name for p in (built / "paper" / "fonts").iterdir())
     assert names == sorted(serif.FONT_FILES)
     assert load(built / "paper").get("artifact.embed_fonts", False) is False  # no license carried, none embedded
+
 
 # --- what a package may restyle ------------------------------------------------------------
 
@@ -337,3 +335,34 @@ def test_the_title_rule_role_draws_a_rule_under_the_doc_title(built, restyled):
     assert "<w:pBdr>" not in _doc_style(built / "paper", "Title")
     border = re.search(r"<w:pBdr><w:bottom ([^>]*)/></w:pBdr>", _doc_style(restyled, "Title"))
     assert border and 'w:color="654321"' in border.group(1)
+
+
+@pytest.mark.parametrize("body,caption", [({1: 18, 2: 20}, 14), ({1: 20, 2: 18, 3: 12}, 14), ({1: 20, 2: 13}, 14)])
+def test_a_scale_out_of_order_or_below_its_caption_is_refused(body, caption):
+    spec = serif.spec()
+    spec.scale = builder.TypeScale(body=body, caption=caption)
+    with pytest.raises(ValueError, match="type scale"):
+        spec.check()
+
+
+@pytest.fixture(scope="module")
+def scaled(tmp_path_factory):
+    """The paper flavor on a scale larger than the default."""
+    scale = builder.TypeScale(title=40, body={1: 26, 2: 23, 3: 21}, caption=19, display=80, quote=32, number=30)
+    spec = serif.spec(SERIF_DIR)
+    spec.scale = scale
+    return scale, builder.build_flavor(tmp_path_factory.mktemp("scaled") / "paper", spec, "paper")
+
+
+def test_no_fixed_line_is_shorter_than_its_type(scaled):
+    _, root = scaled
+    short = []
+    with zipfile.ZipFile(root / "kits" / "serif.pptx") as z:
+        for name in z.namelist():
+            if re.fullmatch(r"ppt/slides/slide\d+\.xml", name):
+                for p in re.findall(r"<a:p>.*?</a:p>", z.read(name).decode(), re.S):
+                    line = re.search(r'<a:lnSpc><a:spcPts val="(\d+)"/>', p)
+                    if line:
+                        short += [(name, int(sz), int(line.group(1))) for sz in re.findall(r'\bsz="(\d+)"', p)
+                                  if int(sz) > int(line.group(1))]
+    assert not short, short[:5]

@@ -14,7 +14,8 @@ CARD_LEVEL = {2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 3}  # the body level of a card's 
 ROW_LEVEL = {2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3}
 CIRCLE_LEVEL = {2: 1, 3: 1, 4: 1, 5: 2, 6: 3}
 FOUR = 4  # lines in a panel of the eight-point compositions
-PITCH, LINE = 56, 20  # pt between the lines of such a panel, and the height of a line; the heading is 28 pt
+PITCH, LINE, HEAD = 56, 20, 28  # pt between the lines of such a panel, a line's height and the heading's (each
+# at least its type; a taller line widens the pitch by as much)
 
 
 
@@ -85,6 +86,8 @@ def _panels_of_four(slide, ctx, cards):
     the space after one line plus the space before the next)."""
     i, M, CAP = ctx.ids, ctx.M, ctx.CAPTION_PT
     cw = (ctx.CW - GAP) // 2
+    head, line = tk.line(HEAD, ctx.BODY[1]), tk.line(LINE, ctx.BODY[3])
+    pitch = PITCH + line - LINE
     out = []
     for c in range(2):
         x, y = M + c * (cw + GAP), TOP
@@ -95,10 +98,10 @@ def _panels_of_four(slide, ctx, cards):
                       ctx.rect(i(), "Bar", (x, y, cw, 38100), fill="accent1")]
         else:
             parts.append(ctx.rect(i(), "Rule", (x, y, cw, 9525), fill="bg2"))
-        first = text_y + 45720 + 28 * tk.PT  # the foot of the heading
+        first = text_y + 45720 + head * tk.PT  # the foot of the heading
         for k in range(FOUR):
             n = c * FOUR + k + 1
-            mid = first + round((k * PITCH + PITCH - LINE / 2) * tk.PT)  # the line sits at the foot of its cell
+            mid = first + round((k * pitch + pitch - line / 2) * tk.PT)  # the line sits at the foot of its cell
             if cards:
                 parts.append(ctx.rect(i(), f"Badge {n}", (x + 200000, mid - 160000, 320000, 320000), fill="accent1",
                                       geom="ellipse", paras=[(str(n), CAP, True, "bg1")], algn="ctr", anchor="ctr"))
@@ -107,9 +110,9 @@ def _panels_of_four(slide, ctx, cards):
                                       [(f"0{n}", ctx.NUMBER_PT, True, "accent1")], anchor="ctr"))
         left = 800000 if cards else 900000
         lines = [tk.para(f"[Points {c * FOUR + 1} to {c * FOUR + FOUR}]", ctx.BODY[1], True, "tx1",
-                         tk.spacing(line=28))]
+                         tk.spacing(line=head))]
         lines += [tk.para(f"[Point {c * FOUR + k + 1}]", ctx.BODY[3], False, "tx1",
-                          tk.spacing(line=LINE, before=PITCH - LINE)) for k in range(FOUR)]
+                          tk.spacing(line=line, before=pitch - line)) for k in range(FOUR)]
         parts.append(tk.tbox(ctx, f"Panel text {c + 1}", (x + left - 91440, text_y, cw - left - 100000, 3300000), lines))
         out.append(ctx.group(i(), f"Panel {c + 1}", parts))
     ctx.add(slide, "".join(out) + ctx.note())

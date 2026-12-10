@@ -39,8 +39,8 @@ DESIGN_ROLES = ("ink", "accent", "accent_soft", "ground", "on_ground", "number_o
 
 @dataclass
 class TypeScale:
-    """Sizes in points. Slides: title, body by level (deeper levels take the caption), caption, the display
-    number, the quote and the agenda's numbers. Pages: the doc template's body, headings, title, subtitle and
+    """Sizes in points. Slides: title, body by level (deeper levels take the caption; no level larger than the
+    one above it, none below the caption), caption, the display number, the quote and the agenda's numbers. Pages: the doc template's body, headings, title, subtitle and
     caption."""
     title: float = 36
     body: dict = field(default_factory=lambda: {1: 20, 2: 18, 3: 16})
@@ -182,6 +182,12 @@ class Spec:
         for n in (1, 2):
             if n not in self.scale.body:
                 raise ValueError(f"{self.name}: the type scale needs body sizes for levels 1 and 2")
+        sizes = [self.scale.body[n] for n in sorted(self.scale.body)]
+        if any(deeper > upper for upper, deeper in zip(sizes, sizes[1:])):
+            raise ValueError(f"{self.name}: the type scale's body sizes {self.scale.body} grow with the level")
+        if min(sizes) < self.scale.caption:
+            raise ValueError(f"{self.name}: the type scale's body sizes {self.scale.body} go below its caption, "
+                             f"{self.scale.caption:g}")
 
 
 # The layouts section of design.yaml: tied to the master's layout names, so it lives with the master.

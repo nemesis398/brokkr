@@ -10,8 +10,7 @@ from . import _textkit as tk
 
 PT = tk.PT
 ROWS = 5
-HEAD, LINE, GAPPT = 24, 20, 24  # pt: the heading's line, a row's line, and the space before a row
-PITCH = LINE + GAPPT
+HEAD, LINE, GAPPT = 24, 20, 24  # pt: the heading's line, a row's line (each at least its type), the space before a row
 TOP = 1900000
 TEXT_Y = TOP + 120000  # the text boxes start a little below the highlight's bar
 INSET = 45720  # the top inset of a text box
@@ -23,9 +22,11 @@ def table(columns, highlight):
         i, M = ctx.ids, ctx.M
         colw = ctx.CW // columns
         head_pt, row_pt = (ctx.BODY[n] if n else ctx.CAPTION_PT for n in SIZES[columns])
-        base = TEXT_Y + INSET + HEAD * PT  # the foot of the heading line
+        head, line = tk.line(HEAD, head_pt), tk.line(LINE, row_pt)
+        pitch = line + GAPPT
+        base = TEXT_Y + INSET + head * PT  # the foot of the heading line
         first_row = base + GAPPT * PT
-        bottom = first_row + ((ROWS - 1) * PITCH + LINE) * PT + 12 * PT  # the line under the last row
+        bottom = first_row + ((ROWS - 1) * pitch + line) * PT + 12 * PT  # the line under the last row
         out = []
         for k in range(columns):
             x, parts = M + k * colw, []
@@ -34,14 +35,14 @@ def table(columns, highlight):
                 parts += [ctx.rect(i(), "Highlight", (x, TOP, colw, bottom + 120000 - TOP), fill="bg2"),
                           ctx.rect(i(), "Highlight bar", (x, TOP, colw, 38100), fill="accent1")]
             paras = [tk.para(f"[Column {k + 1}]" if k else "[Criterion]", head_pt, True, "accent1" if hot else "tx1",
-                             tk.spacing(line=HEAD))]
+                             tk.spacing(line=head))]
             paras += [tk.para(f"[Row {r + 1}]" if k else f"[Row {r + 1} label]", row_pt, False, "tx1",
-                              tk.spacing(line=LINE, before=GAPPT)) for r in range(ROWS)]
+                              tk.spacing(line=line, before=GAPPT)) for r in range(ROWS)]
             parts.append(tk.tbox(ctx, f"Column text {k + 1}", (x + 100000, TEXT_Y, colw - 200000,
-                                                                 INSET * 2 + (HEAD + ROWS * PITCH) * PT), paras))
+                                                                 INSET * 2 + (head + ROWS * pitch) * PT), paras))
             out.append(ctx.group(i(), f"Column {k + 1}", parts))
         for r in range(ROWS + 1):  # the lines: under the heading, between the rows, under the last row
-            y = base + (GAPPT - 12 + r * PITCH) * PT
+            y = base + (GAPPT - 12 + r * pitch) * PT
             out.append(ctx.rect(i(), f"Rule {r + 1}", (M, y, ctx.CW, 19050 if r == 0 else 9525), fill="tx2"))
         ctx.add(slide, "".join(out) + ctx.note())
     return draw

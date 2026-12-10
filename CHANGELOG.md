@@ -22,6 +22,10 @@
 - `builder.Flavor.page` takes two optional roles for the doc template: `heading` colors all three
   heading levels (without it they stay `accent`, `text` and `secondary`), and `title_rule` draws a
   rule under the title (without it there is none).
+- `builder.Spec.check` refuses a type scale whose body sizes grow with the level or go below the
+  caption. The kit's fixed line heights (the table's heading and rows, the panels of four's heading
+  and lines) take the larger of the line and the type, so a larger scale never sets glyphs taller
+  than their line; the personal package's output is unchanged.
 
 ## 0.3.0 - 2026-12-10
 
