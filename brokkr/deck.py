@@ -43,9 +43,13 @@ from . import morph_test
 from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
-SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition", "chart"}
+SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition", "chart",
+              "picture"}
 CHART_KEYS = {"categories", "series", "name"}  # a slide's chart: its data, and which chart when it has more
 SERIES_KEYS = {"name", "values"}
+PICTURE_KEYS = {"path", "slot"}  # a slide's picture: its file, and which picture placeholder when it has more
+PICTURE_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
+PICTURE_DPI = 200  # an SVG picture is rendered for its placeholder at this density
 ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click", "lang", "image"}
 EMPHASES = {"number"}
 # A short number: digits with separators, an optional sign or comparison before and a
@@ -327,6 +331,94 @@ def _chart(chart, where):
     return {"categories": cats, "series": out, "name": name}
 
 
+def _picture(picture, where):
+    """A slide's `picture`: a path relative to deck.yaml, or a mapping of path and slot, the
+    picture placeholder counted from 1 in reading order."""
+    if isinstance(picture, str):
+        picture = {"path": picture}
+    if not isinstance(picture, dict):
+        raise DeckError(f"{where}: picture is a path, or a mapping of path and slot")
+    extra = set(picture) - PICTURE_KEYS
+    if extra:
+        raise DeckError(f"{where}: picture: unknown key {sorted(extra)}; the placeholder sets size and crop")
+    path, slot = picture.get("path"), picture.get("slot")
+    if not isinstance(path, str) or not path.strip():
+        raise DeckError(f"{where}: picture needs a path, relative to deck.yaml")
+    if slot is not None and (not isinstance(slot, int) or isinstance(slot, bool) or slot < 1):
+        raise DeckError(f"{where}: picture slot is 1 or more")
+    return {"path": path, "slot": slot}
+
+
+def _one_line(e):
+    return " ".join(str(e).split()) or type(e).__name__
+
+
+def _picture_file(base, picture, where):
+    """The slide's picture file, found from `base` (deck.yaml's folder) and checked: a PNG or JPEG
+    Pillow opens, or an SVG cairosvg renders."""
+    path = base / picture["path"]
+    what = f"{where}: picture {picture['path']!r}"
+    if not path.is_file():
+        raise DeckError(f"{what} not found at {path}")
+    suffix = path.suffix.lower()
+    if suffix not in PICTURE_SUFFIXES:
+        raise DeckError(f"{what} is no PNG, JPEG or SVG file")
+    if suffix == ".svg":
+        try:
+            _svg_cover(path, 16, 16)
+        except Exception as e:  # cairosvg raises what its XML parser or its drawing raises
+            raise DeckError(f"{what} is not an SVG cairosvg can render: {_one_line(e)}") from None
+        return path
+    from PIL import Image
+    try:
+        with Image.open(path) as im:
+            fmt = im.format
+            im.verify()
+    except Exception as e:  # Pillow raises more than UnidentifiedImageError for a broken file
+        raise DeckError(f"{what}: Pillow cannot open it ({_one_line(e)})") from None
+    if fmt not in ("PNG", "JPEG"):
+        raise DeckError(f"{what} is a {fmt} file; a picture is a PNG, JPEG or SVG file")
+    return path
+
+
+def _svg_cover(path, width, height):
+    """The SVG as PNG bytes at least `width` x `height` pixels with its own aspect ratio, so the
+    placeholder can crop it to fill."""
+    import cairosvg
+    from PIL import Image
+    png = cairosvg.svg2png(url=str(path), output_width=width)
+    with Image.open(io.BytesIO(png)) as im:
+        short = im.height < height
+    return cairosvg.svg2png(url=str(path), output_height=height) if short else png
+
+
+def _fill_picture(slide, picture, where):
+    """Put the picture into the slide's picture placeholder (the slot-th in reading order when
+    the layout has more), cropped by python-pptx to fill it without distortion. Returns the
+    placeholder's idx."""
+    phs = sorted((ph for ph in slide.placeholders if _ph_kind(ph) == "PICTURE"), key=lambda p: (p.top, p.left))
+    name = slide.slide_layout.name
+    if not phs:
+        raise DeckError(f"{where}: picture, but layout {name!r} has no picture placeholder")
+    slot = picture["slot"]
+    if slot is None and len(phs) > 1:
+        raise DeckError(f"{where}: layout {name!r} has {len(phs)} picture placeholders; give the picture "
+                        f"a slot, 1 to {len(phs)} in reading order")
+    if slot is not None and slot > len(phs):
+        raise DeckError(f"{where}: picture slot {slot}, but layout {name!r} has {len(phs)} picture "
+                        f"placeholder{'s' if len(phs) > 1 else ''}")
+    ph = phs[(slot or 1) - 1]
+    path = picture["file"]
+    if path.suffix.lower() == ".svg":
+        px = lambda emu: max(1, round(emu / 914400 * PICTURE_DPI))  # noqa: E731
+        source = io.BytesIO(_svg_cover(path, px(ph.width), px(ph.height)))
+    else:
+        source = str(path)
+    idx = ph.placeholder_format.idx
+    ph.insert_picture(source)
+    return idx
+
+
 def validate(data):
     """Check a parsed deck.yaml and return it normalized; raise DeckError otherwise."""
     if not isinstance(data, dict):
@@ -399,6 +491,7 @@ def validate(data):
             "notes": s.get("notes"), "source": s.get("source"), "library": s.get("library"),
             "transition": s.get("transition"),
             "chart": None if s.get("chart") is None else _chart(s["chart"], where),
+            "picture": None if s.get("picture") is None else _picture(s["picture"], where),
         })
     return {"title": data["title"], "mode": data["mode"], "language": data["language"],
             "footer": data.get("footer") or package().get("styles.footer").format(title=data["title"]),
@@ -551,6 +644,8 @@ def _fill(prs, s, layout, number, deck):
         _progress_strip(slide, layout, items, items.index(s["claim"]), lang, where)
     if s["chart"]:
         _fill_chart(slide, s["chart"], where)
+    if s["picture"]:
+        used.add(_fill_picture(slide, s["picture"], where))
 
     if s["source"]:
         source = _source_idx()
@@ -1893,6 +1988,9 @@ def build_pptx(deck: Path, out: Path) -> None:
     from pptx import Presentation
     deck, out = Path(deck), Path(out)
     data = validate(read_source(deck))
+    for n, s in enumerate(data["slides"], 1):
+        if s["picture"]:
+            s["picture"]["file"] = _picture_file(deck.parent, s["picture"], f"slide {n}")
     master = package().path("master")
     if not master.exists():
         raise FileNotFoundError(f"the package's master not found at {master} (paths.master)")

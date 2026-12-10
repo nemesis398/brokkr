@@ -177,3 +177,82 @@ def test_two_charts_without_a_name_are_refused(tmp_path, extra):
 def test_a_name_that_names_no_chart_is_refused(tmp_path, extra):
     with pytest.raises(deck.DeckError, match=r"^slide 1: .*'Middle chart'.*'Left chart', 'Right chart'"):
         build_deck(tmp_path, [chart_slide({**DATA, "name": "Middle chart"}, TWO_CHARTS)])
+
+
+# --- pictures ---------------------------------------------------------------------
+
+def image(path, size, fmt="PNG"):
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", size, (43, 108, 176)).save(path, fmt)
+
+
+def picture_slide(picture, layout="Picture"):
+    return {"type": "picture", "layout": layout, "claim": "The new hall from above", "picture": picture}
+
+
+def placeholders(out, n=1):
+    return {ph.placeholder_format.idx: ph for ph in Presentation(str(out)).slides[n - 1].placeholders}
+
+
+def visible_aspect(pic, size):
+    w, h = size
+    return (w * (1 - pic.crop_left - pic.crop_right)) / (h * (1 - pic.crop_top - pic.crop_bottom))
+
+
+@pytest.mark.parametrize("name, size, fmt", [("wide.png", (400, 100), "PNG"), ("tall.jpg", (100, 300), "JPEG")])
+def test_a_picture_fills_its_placeholder_cropped_not_distorted(tmp_path, extra, name, size, fmt):
+    from pptx.shapes.placeholder import PlaceholderPicture
+    image(tmp_path / "pictures" / name, size, fmt)  # relative to deck.yaml, not to the working directory
+    out = build_deck(tmp_path, [picture_slide(f"pictures/{name}")])
+    pic = placeholders(out)[21]
+    assert isinstance(pic, PlaceholderPicture) and pic.image.size == size
+    assert (pic.width, pic.height) == PICTURE_BOX[2:]
+    assert visible_aspect(pic, size) == pytest.approx(PICTURE_BOX[2] / PICTURE_BOX[3], rel=1e-3)
+    assert deck.check_pptx(out) == []
+
+
+def test_an_svg_is_rendered_for_its_placeholder_and_cropped(tmp_path, extra):
+    (tmp_path / "plan.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100" viewBox="0 0 300 100">'
+        '<rect width="300" height="100" fill="#2B6CB0"/><circle cx="150" cy="50" r="40" fill="#FFFFFF"/></svg>')
+    out = build_deck(tmp_path, [picture_slide("plan.svg")])
+    pic = placeholders(out)[21]
+    assert pic.image.content_type == "image/png"
+    w, h = pic.image.size
+    assert w / h == pytest.approx(3, rel=1e-2)
+    assert h >= PICTURE_BOX[3] / 914400 * 150  # rendered for the placeholder, not at its own 100 px
+    assert visible_aspect(pic, (w, h)) == pytest.approx(2, rel=1e-2)
+    assert deck.check_pptx(out) == []
+
+
+def test_slot_picks_one_of_two_picture_placeholders(tmp_path, extra):
+    image(tmp_path / "hall.png", (200, 160))
+    phs = placeholders(build_deck(tmp_path, [picture_slide({"path": "hall.png", "slot": 2}, "Two Pictures")]))
+    assert 22 in phs and 21 not in phs  # the empty one is dropped like any unused placeholder
+    assert phs[22].image.size == (200, 160)
+
+
+@pytest.mark.parametrize("picture, layout, match", [
+    ("missing.png", "Picture", r"picture 'missing\.png' not found"),
+    ("broken.png", "Picture", r"picture 'broken\.png'.*cannot open"),
+    ("broken.svg", "Picture", r"picture 'broken\.svg'.*SVG"),
+    ("anim.gif", "Picture", r"PNG, JPEG or SVG"),
+    ("fake.png", "Picture", r"GIF.*PNG, JPEG or SVG"),
+    ("ok.png", "Content", r"no picture placeholder"),
+    ("ok.png", "Two Pictures", r"2 picture placeholders.*slot"),
+    ({"path": "ok.png", "slot": 3}, "Two Pictures", r"slot 3.*2 picture placeholders"),
+    ({"path": "ok.png", "slot": 0}, "Two Pictures", r"slot is 1 or more"),
+    ({"path": "ok.png", "width": 3}, "Picture", r"picture: unknown key \['width'\]"),
+    (3, "Picture", r"path"),
+])
+def test_a_picture_that_cannot_be_placed_is_refused_in_one_line(tmp_path, extra, picture, layout, match):
+    image(tmp_path / "ok.png", (200, 100))
+    image(tmp_path / "anim.gif", (10, 10), "GIF")
+    image(tmp_path / "fake.png", (10, 10), "GIF")
+    (tmp_path / "broken.png").write_bytes(b"not a picture at all")
+    (tmp_path / "broken.svg").write_text("<svg")
+    slides = [{"type": "content", "claim": "Before the picture", "elements": ["Text"]}, picture_slide(picture, layout)]
+    with pytest.raises(deck.DeckError, match=rf"^slide 2: .*{match}") as e:
+        build_deck(tmp_path, slides)
+    assert "\n" not in str(e.value)

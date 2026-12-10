@@ -76,6 +76,19 @@ names its shape in `chart.name`; a slide with no chart is refused.
       - {name: Failures, values: [3, 2, 4, 1.5]}
 ```
 
+A slide whose layout has a picture placeholder fills it with `picture:`, a PNG, JPEG or
+SVG file relative to `deck.yaml` (an SVG is rendered with cairosvg for the placeholder at
+200 dpi). The picture is cropped to fill the placeholder, never distorted. A layout with
+more than one picture placeholder takes `{path: ..., slot: N}`, N counted in reading order.
+A missing file, one Pillow cannot open, or a layout with no picture placeholder is refused.
+
+```yaml
+- type: picture
+  layout: Picture
+  claim: The new hall from above.
+  picture: pictures/hall.jpg        # or {path: pictures/hall.jpg, slot: 2}
+```
+
 `render`, `pdf` and the morph check run the ONLYOFFICE document builder in a container
 with no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 `~/Work/onlyoffice-documentbuilder-10.0.0`), `BROKKR_IMAGE` the image it runs in
