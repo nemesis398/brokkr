@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 - unreleased
+
+- `deck pdf`, `doc pdf` and `sheet pdf`: a PDF (a deck: one page per slide) with the tokens'
+  fonts embedded.
+- `palette`: the manifest's `diagram:` section as the flat JSON profile the diagram
+  skill reads.
+- `icons`: web, PWA, Android and iOS icon sets from one square SVG or PNG, every file
+  checked against the size it states, the iOS images without alpha.
+- `signature`: a mail signature from the package's HTML and text templates and a person
+  file, checked for a dark-mode rule, inline styles, allowed addresses, width, contrast
+  of every text against its background, and a text twin that holds what the HTML shows.
+- The manifest gains the `diagram:` and `signature:` sections.
+
 ## 0.1.0 - 2026-12-10
 
 - The design package: `design.yaml` names every path, layout, color role, size, style
