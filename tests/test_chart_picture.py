@@ -157,6 +157,21 @@ def test_the_named_chart_is_replaced_and_keeps_its_type_colors_and_number_format
     assert deck.check_pptx(out) == []
 
 
+def test_one_kit_chart_on_two_slides_gets_independent_data(tmp_path):
+    other = {"categories": ["Q1", "Q2"], "series": [{"name": "Tickets", "values": [7, 9]}]}
+    out = build_deck(tmp_path, [chart_slide(DATA), {"type": "content", "claim": "Between", "elements": ["Text"]},
+                                chart_slide(other)])
+    prs = Presentation(str(out))
+    first, second = ([sh.chart for sh in prs.slides[n].shapes if getattr(sh, "has_chart", False)][0] for n in (0, 2))
+    assert first.part.partname != second.part.partname
+    assert first.part.chart_workbook.xlsx_part.partname != second.part.chart_workbook.xlsx_part.partname
+    assert [(s.name, list(s.values)) for s in first.plots[0].series] == [
+        ("Builds", [12, 18, 15, 21]), ("Failures", [3, 2, 4, 1.5])]
+    assert [(s.name, list(s.values)) for s in second.plots[0].series] == [("Tickets", [7, 9])]
+    assert workbook_rows(first)[0][1:] == ["Builds", "Failures"]
+    assert workbook_rows(second) == [[None, "Tickets"], ["Q1", 7], ["Q2", 9]]
+
+
 def test_a_chart_linked_to_an_outside_workbook_is_refused_in_one_line(tmp_path, extra):
     slides = [{"type": "content", "claim": "Before the chart", "elements": ["Text"]}, chart_slide(DATA, LINKED_CHART)]
     with pytest.raises(deck.DeckError, match=r"^slide 2: chart .*outside workbook") as e:
