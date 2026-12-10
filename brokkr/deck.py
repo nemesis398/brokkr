@@ -2158,7 +2158,9 @@ def _pdf_to_png(pdftoppm, pdf, prefix, dpi, error):
 
 
 def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
-    """Document Builder's PDF of `src` (a pptx, docx or xlsx), written to `out_pdf`; no network in the container."""
+    """Document Builder's PDF of `src` (a pptx, docx or xlsx), written to `out_pdf`; no network in the container,
+    the package's font folders (paths.fonts) mounted so the PDF can embed them."""
+    fonts = package().fonts()
     podman = shutil.which("podman")
     if not podman:
         raise error("podman is not on PATH; the render runs Document Builder in a container")
@@ -2168,10 +2170,7 @@ def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
         (work / "run.docbuilder").write_text(
             f'builder.OpenFile("/work/in.{fmt}", "{fmt}");\n'
             'builder.SaveFile("pdf", "/work/out.pdf");\nbuilder.CloseFile();\n')
-        r = subprocess.run([podman, "run", "--rm", "--network=none",
-                            "-v", f"{morph_test.BUILDER_DIR / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z", morph_test.IMAGE,
-                            "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"],
-                           capture_output=True, text=True)
+        r = subprocess.run(morph_test.builder_command(podman, work, fonts), capture_output=True, text=True)
         if not (work / "out.pdf").exists():
             raise error(f"Document Builder wrote no PDF (exit {r.returncode}): {_last_line(r.stderr)}")
         out_pdf = Path(out_pdf)
@@ -2215,6 +2214,10 @@ def _font_key(name):
     return re.sub(r"[^a-z0-9]", "", name.split("+", 1)[-1].lower())
 
 
+# A pdffonts row: the name (it may hold spaces, "JetBrains Mono") up to the font type poppler writes.
+_PDFFONTS_NAME = re.compile(r"(.*?)\s+(?:unknown|(?:CID )?(?:Type [013]C?|TrueType)(?: \(OT\))?)\s")
+
+
 def pdf_fonts(pdf: Path, error=DeckError) -> set:
     """The keys of the fonts embedded in the PDF, read with pdffonts."""
     pdffonts = shutil.which("pdffonts")
@@ -2226,8 +2229,9 @@ def pdf_fonts(pdf: Path, error=DeckError) -> set:
     embedded = set()
     for line in r.stdout.splitlines()[2:]:
         cols = line.split()
-        if len(cols) >= 6 and cols[-5] == "yes":  # name ... emb sub uni object generation
-            embedded.add(_font_key(cols[0]))
+        name = _PDFFONTS_NAME.match(line)
+        if name and len(cols) >= 6 and cols[-5] == "yes":  # name type encoding emb sub uni object generation
+            embedded.add(_font_key(name.group(1)))
     return embedded
 
 

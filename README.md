@@ -78,6 +78,7 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `paths.library_index`, `paths.pictograms_index` | the kit library index and the pictogram index |
 | `paths.kits_dir` | a directory, or a list of them, holding the kit decks (`KIT.pptx`) |
 | `paths.doc_template`, `paths.sheet_template` | optional: the docx and the xlsx or xltx template `doc` and `sheet` build on |
+| `paths.fonts` | optional: a font folder, or a list of them, that every builder call (`render`, `pdf`, the morph check) mounts read-only, so the PDF embeds the package's fonts instead of a fallback; a missing folder is refused by name when the builder runs |
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |
 | `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
@@ -116,7 +117,8 @@ python3 -m pytest -q
 
 They need python-pptx, python-docx, openpyxl, PyYAML, lxml, Pillow, cairosvg and Pygments,
 Charm's `freeze` for the code images, and pdftoppm (poppler); the render tests need the
-builder. With Nix:
+builder. The test that proves a package font gets embedded also needs a folder with an
+OFL font in `BROKKR_TEST_FONT_DIR`, and skips without one. With Nix:
 
 ```sh
 nix shell nixpkgs#poppler-utils nixpkgs#charm-freeze -c nix shell --impure --expr \

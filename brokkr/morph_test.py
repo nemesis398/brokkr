@@ -4,7 +4,10 @@ network). Plain text only. The render helpers of the generators use the same con
 BROKKR_BUILDER_DIR names the unpacked Document Builder release, BROKKR_IMAGE the image.
 
   python3 -m brokkr.morph_test build OUT.pptx
-  python3 -m brokkr.morph_test roundtrip WORKDIR [--image IMAGE]
+  python3 -m brokkr.morph_test roundtrip WORKDIR [--image IMAGE] [--package DIR]
+
+The builder sees only the fonts of its container; the package's font folders (paths.fonts,
+from --package) are mounted read-only at /fonts/<n> and handed over with --fonts-dir.
 """
 import os
 import re
@@ -137,7 +140,22 @@ IMAGE = os.environ.get("BROKKR_IMAGE") or "docker.io/library/debian:stable-slim"
 BUILDER_DIR = Path(os.environ.get("BROKKR_BUILDER_DIR") or "~/Work/onlyoffice-documentbuilder-10.0.0").expanduser()
 
 
-def roundtrip(work, image=IMAGE, builder_dir=BUILDER_DIR):
+def builder_command(podman, work, fonts=(), image=None, builder_dir=None):
+    """The command that runs /work/run.docbuilder in the builder's container with no network.
+
+    Each font folder is mounted read-only at /fonts/<n> and named with --fonts-dir=/fonts/<n>
+    (shared label, so parallel renders of one package can read it). The builder's own font
+    cache in the read-only /opt stays as it is; --all-fonts-path fails with error code="open".
+    """
+    cmd = [podman, "run", "--rm", "--network=none",
+           "-v", f"{Path(builder_dir or BUILDER_DIR) / 'opt'}:/opt:ro", "-v", f"{work}:/work:Z"]
+    for n, folder in enumerate(fonts):
+        cmd += ["-v", f"{folder}:/fonts/{n}:ro,z"]
+    return (cmd + [image or IMAGE, "/opt/onlyoffice/documentbuilder/docbuilder"]
+            + [f"--fonts-dir=/fonts/{n}" for n in range(len(fonts))] + ["/work/run.docbuilder"])
+
+
+def roundtrip(work, image=IMAGE, builder_dir=BUILDER_DIR, fonts=()):
     """Run the unpacked Document Builder release archive in a plain container.
 
     SaveFile("png") writes the first slide only, so the per-slide PNGs come from
@@ -147,10 +165,7 @@ def roundtrip(work, image=IMAGE, builder_dir=BUILDER_DIR):
     work.mkdir(parents=True, exist_ok=True)
     build(work / "in.pptx")
     (work / "run.docbuilder").write_text(BUILDER_JS)
-    cmd = ["podman", "run", "--rm", "--network=none",
-           "-v", f"{Path(builder_dir) / 'opt'}:/opt:ro",
-           "-v", f"{work}:/work:Z", image,
-           "/opt/onlyoffice/documentbuilder/docbuilder", "/work/run.docbuilder"]
+    cmd = builder_command("podman", work, fonts, image, builder_dir)
     r = subprocess.run(cmd, capture_output=True, text=True)
     print(r.stdout[-2000:], r.stderr[-2000:], sep="\n")
     out = work / "out.pptx"
@@ -167,6 +182,13 @@ if __name__ == "__main__":
         build(sys.argv[2])
     elif len(sys.argv) >= 3 and sys.argv[1] == "roundtrip":
         img = sys.argv[sys.argv.index("--image") + 1] if "--image" in sys.argv else IMAGE
-        sys.exit(roundtrip(sys.argv[2], img))
+        fonts = ()
+        if "--package" in sys.argv:
+            from .package import PackageError, load
+            try:
+                fonts = load(sys.argv[sys.argv.index("--package") + 1]).fonts()
+            except PackageError as e:
+                sys.exit(str(e))
+        sys.exit(roundtrip(sys.argv[2], img, fonts=fonts))
     else:
         sys.exit(__doc__)

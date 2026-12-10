@@ -117,6 +117,21 @@ class Package:
         values = value if isinstance(value, list) else [value]
         return [self._resolve(f"paths.{key}", v) for v in values]
 
+    def fonts(self):
+        """The font folders at paths.fonts (one or a list), absolute; none when the key is absent.
+
+        The builder calls mount each one; a folder that is not there is refused by name here,
+        at the call, so build and check still run on a machine without the fonts.
+        """
+        if self.get("paths.fonts", None) is None:
+            return []
+        found = []
+        for p in self.paths("fonts"):
+            if not p.is_dir():
+                raise PackageError(f"{MANIFEST}: paths.fonts: no font folder at {p}")
+            found.append(p.resolve())
+        return found
+
     def file(self, key):
         """The path at paths.<key>, refused by name when the file is not there."""
         p = self.path(key)
@@ -205,6 +220,9 @@ def _check(pkg):
     if env is not None and not (isinstance(env, dict) and all(
             isinstance(k, str) and _is_name(v) for k, v in env.items())):
         raise PackageError(f"{MANIFEST}: env maps a variable name to its default path, not {env!r}")
+    fonts = pkg.get("paths.fonts", None)
+    if fonts is not None and not (_is_name(fonts) or isinstance(fonts, list) and all(_is_name(f) for f in fonts)):
+        raise PackageError(f"{MANIFEST}: paths.fonts is a font folder or a list of them, not {fonts!r}")
     if not _is_name(pkg.get("code.font")):
         raise PackageError(f"{MANIFEST}: code.font is a font name, not {pkg.get('code.font')!r}")
     for key in NUMBERS:

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The manifest gains `paths.fonts`: a font folder or a list of them, mounted read-only into
+  every Document Builder call (`render`, `pdf`, the morph check) and handed over with
+  `--fonts-dir`, so the PDF embeds the package's fonts; a missing folder is refused by name.
+- `pdf`: a font whose name holds a space (`JetBrains Mono`) now counts as embedded; the check
+  read the name only up to the first space.
+
 ## 0.2.0 - 2026-12-10
 
 - `deck pdf`, `doc pdf` and `sheet pdf`: a PDF (a deck: one page per slide) with the tokens'
