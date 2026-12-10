@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `deck artifact DECK.yaml OUT.html` writes the deck as one self-contained HTML page for a
+  claude.ai artifact, with arrow keys, a slide counter, speaker notes behind `n`, code in the
+  package's syntax colors and a kit composition as its library render beside its filled texts.
+  Colors, roles and fonts are CSS custom properties from the package's tokens; the manifest gains `paths.css`,
+  optional, for a CSS file that follows them.
 - `render` and `pdf` no longer carry the "Unregistered Version" stamp: they convert with the
   builder release's `x2t` instead of `docbuilder`, which stamps every file it saves.
   `docbuilder` still builds the font cache, in the same container run. A failed run is one

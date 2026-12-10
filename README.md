@@ -23,6 +23,7 @@ python3 -m brokkr deck render --package DIR out.pptx out_dir/
 python3 -m brokkr doc build   --package DIR doc.yaml out.docx      # and check, render
 python3 -m brokkr sheet build --package DIR sheet.yaml out.xlsx    # and check, render
 python3 -m brokkr deck pdf    --package DIR out.pptx out.pdf       # and doc, sheet: a PDF
+python3 -m brokkr deck artifact --package DIR deck.yaml out.html   # the deck as one HTML page
 python3 -m brokkr palette     --package DIR [--out FILE]
 python3 -m brokkr icons       --package DIR [--set web,pwa,android,ios] art.svg out_dir/
 python3 -m brokkr signature   --package DIR person.yaml out_dir/
@@ -31,6 +32,16 @@ python3 skills/presentation/lint.py lint --package DIR deck.yaml
 
 Without `--package`, brokkr takes `BROKKR_PACKAGE`, then the nearest directory above
 its own copy that holds a `design.yaml` (for a package that vendors brokkr).
+
+`deck artifact` writes the deck as one self-contained HTML page for drafting in a claude.ai
+artifact: one 16:9 section per slide with the claim as its title, the elements as text with
+their levels, a display number, code in the package's syntax colors, the source line and the
+footer, arrow keys and a slide counter, and the speaker notes behind the `n` key. A kit
+composition is drawn in the pptx, so the page shows its library render (the index's
+`renders_dir` and the entry's `render`) with the filled texts listed beside it. The page loads
+nothing: fonts from `paths.fonts` and pictures are data URLs. Colors, roles and fonts of the
+package are CSS custom properties on `:root`; `paths.css`, a CSS file of the package, follows them
+and wins. The first line says the page is generated; change `deck.yaml` and write it again.
 
 `pdf` turns a pptx, docx or xlsx into a PDF (a deck: one page per slide) and refuses one
 that has no page or lacks the tokens' fonts; it needs `pdfinfo` and `pdffonts` (poppler).
@@ -81,6 +92,7 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `paths.library_index`, `paths.pictograms_index` | the kit library index and the pictogram index |
 | `paths.kits_dir` | a directory, or a list of them, holding the kit decks (`KIT.pptx`) |
 | `paths.doc_template`, `paths.sheet_template` | optional: the docx and the xlsx or xltx template `doc` and `sheet` build on |
+| `paths.css` | optional: a CSS file the `deck artifact` page takes after their generated variables; it may not load anything (no `@import`, no `url()` but a data URL) |
 | `paths.fonts` | optional: a font folder, or a list of them, that every builder call (`render`, `pdf`, the morph check) mounts read-only, so the PDF embeds the package's fonts instead of a fallback; a missing folder is refused by name when the builder runs |
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |

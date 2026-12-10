@@ -4,6 +4,7 @@
     python3 -m brokkr deck check [--package DIR] DECK.pptx
     python3 -m brokkr deck fields [--package DIR] KIT#SLIDE
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
+    python3 -m brokkr deck artifact [--package DIR] DECK.yaml OUT.html   (the deck as one HTML page for claude.ai)
     python3 -m brokkr deck|doc|sheet pdf [--package DIR] IN OUT.pdf   (the builder's PDF, checked)
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
@@ -17,7 +18,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import deck, doc, icons, palette, sheet, signature
+from . import artifact, deck, doc, icons, palette, sheet, signature
 from .package import PackageError, discover
 
 
@@ -26,7 +27,8 @@ def _parser():
     tools = p.add_subparsers(dest="tool", required=True)
     for tool, help, commands in (
             ("deck", "pptx decks on the package's master",
-             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")), ("pdf", ("pptx", "out_pdf")))),
+             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")), ("pdf", ("pptx", "out_pdf")),
+              ("artifact", ("deck", "out")))),
             ("doc", "docx documents on the package's doc template",
              (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")), ("pdf", ("path", "out_pdf")))),
             ("sheet", "xlsx workbooks on the package's sheet template",
@@ -105,6 +107,8 @@ def main(argv=None):
                 print(p)
         elif a.cmd == "pdf":
             print(deck.pdf(Path(a.pptx), Path(a.out_pdf)))
+        elif a.cmd == "artifact":
+            print(artifact.write_deck(deck.package(), Path(a.deck), Path(a.out)))
     except (deck.DeckError, doc.DocError, sheet.SheetError, icons.IconError, signature.SignatureError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
