@@ -248,6 +248,19 @@ def test_slot_picks_one_of_two_picture_placeholders(tmp_path, extra):
     assert phs[22].image.size == (200, 160)
 
 
+@pytest.mark.parametrize("width, height", [(10, 1000), (1000, 20)])  # 1:100 and 50:1
+def test_an_svg_of_extreme_aspect_ratio_is_capped_and_cropped(tmp_path, extra, width, height):
+    (tmp_path / "strip.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">'
+        f'<rect width="{width}" height="{height}" fill="#2B6CB0"/></svg>')
+    out = build_deck(tmp_path, [picture_slide("strip.svg")])
+    pic = placeholders(out)[21]
+    w, h = pic.image.size
+    assert max(w, h) <= deck.SVG_LONG_SIDE
+    assert visible_aspect(pic, (w, h)) == pytest.approx(2, rel=1e-2)
+    assert deck.check_pptx(out) == []
+
+
 @pytest.mark.parametrize("picture, layout, match", [
     ("missing.png", "Picture", r"picture 'missing\.png' not found"),
     ("broken.png", "Picture", r"picture 'broken\.png'.*cannot open"),

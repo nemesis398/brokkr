@@ -50,6 +50,8 @@ SERIES_KEYS = {"name", "values"}
 PICTURE_KEYS = {"path", "slot"}  # a slide's picture: its file, and which picture placeholder when it has more
 PICTURE_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg"}
 PICTURE_DPI = 200  # an SVG picture is rendered for its placeholder at this density
+SVG_LONG_SIDE = 8192  # px: an SVG picture's long side at most, cropped around its centre past it
+SVG_PROBE = 256  # px: the side an SVG is first rendered at to learn its aspect ratio
 ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click", "lang", "image"}
 EMPHASES = {"number"}
 # A short number: digits with separators, an optional sign or comparison before and a
@@ -383,13 +385,36 @@ def _picture_file(base, picture, where):
 
 def _svg_cover(path, width, height):
     """The SVG as PNG bytes at least `width` x `height` pixels with its own aspect ratio, so the
-    placeholder can crop it to fill."""
+    placeholder can crop it to fill. An SVG so long or so tall that covering would make its long
+    side more than SVG_LONG_SIDE pixels (cairo refuses a surface past 32767) is rendered with that
+    long side and cropped around its centre to the placeholder's aspect ratio."""
     import cairosvg
     from PIL import Image
-    png = cairosvg.svg2png(url=str(path), output_width=width)
+
+    def render(**size):
+        return cairosvg.svg2png(url=str(path), **size)
+
+    try:  # a probe for the aspect ratio; across the short side, an extreme SVG would round to 0 px
+        probe = render(output_width=SVG_PROBE)
+    except Exception:
+        probe = render(output_height=SVG_PROBE)
+    with Image.open(io.BytesIO(probe)) as im:
+        aspect = im.width / im.height
+    wide = aspect >= width / height
+    long_side = height * aspect if wide else width / aspect
+    if long_side <= SVG_LONG_SIDE:
+        return render(output_height=height) if wide else render(output_width=width)
+    png = render(output_width=SVG_LONG_SIDE) if wide else render(output_height=SVG_LONG_SIDE)
     with Image.open(io.BytesIO(png)) as im:
-        short = im.height < height
-    return cairosvg.svg2png(url=str(path), output_height=height) if short else png
+        if wide:
+            keep = max(1, min(im.width, round(im.height * width / height)))
+            box = ((im.width - keep) // 2, 0, (im.width - keep) // 2 + keep, im.height)
+        else:
+            keep = max(1, min(im.height, round(im.width * height / width)))
+            box = (0, (im.height - keep) // 2, im.width, (im.height - keep) // 2 + keep)
+        out = io.BytesIO()
+        im.crop(box).save(out, "PNG")
+    return out.getvalue()
 
 
 def _fill_picture(slide, picture, where):
