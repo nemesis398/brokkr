@@ -4,6 +4,7 @@
     python3 -m brokkr deck check [--package DIR] DECK.pptx
     python3 -m brokkr deck fields [--package DIR] KIT#SLIDE
     python3 -m brokkr deck render [--package DIR] DECK.pptx OUT_DIR
+    python3 -m brokkr deck|doc|sheet pdf [--package DIR] IN OUT.pdf   (the builder's PDF, checked)
     python3 -m brokkr doc build|check|render [--package DIR] ...   (doc.yaml to docx)
     python3 -m brokkr sheet build|check|render [--package DIR] ...   (sheet.yaml to xlsx)
 
@@ -22,11 +23,11 @@ def _parser():
     tools = p.add_subparsers(dest="tool", required=True)
     for tool, help, commands in (
             ("deck", "pptx decks on the package's master",
-             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")))),
+             (("build", ("deck", "out")), ("check", ("pptx",)), ("fields", ("ref",)), ("render", ("pptx", "out_dir")), ("pdf", ("pptx", "out_pdf")))),
             ("doc", "docx documents on the package's doc template",
-             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")))),
+             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")), ("pdf", ("path", "out_pdf")))),
             ("sheet", "xlsx workbooks on the package's sheet template",
-             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir"))))):
+             (("build", ("src", "out")), ("check", ("path",)), ("render", ("path", "out_dir")), ("pdf", ("path", "out_pdf"))))):
         cmds = tools.add_parser(tool, help=help).add_subparsers(dest="cmd", required=True)
         for name, args in commands:
             c = cmds.add_parser(name)
@@ -36,18 +37,20 @@ def _parser():
     return p
 
 
-OFFICE = {"doc": (doc.build_docx, doc.check_docx, doc.render),
-          "sheet": (sheet.build_xlsx, sheet.check_xlsx, sheet.render)}
+OFFICE = {"doc": (doc.build_docx, doc.check_docx, doc.render, doc.pdf),
+          "sheet": (sheet.build_xlsx, sheet.check_xlsx, sheet.render, sheet.pdf)}
 
 
 def _office(a):
-    build, check, render = OFFICE[a.tool]
+    build, check, render, pdf = OFFICE[a.tool]
     if a.cmd == "build":
         build(Path(a.src), Path(a.out))
     elif a.cmd == "check":
         problems = check(Path(a.path))
         print("\n".join(problems) or "ok")
         return 1 if problems else 0
+    elif a.cmd == "pdf":
+        print(pdf(Path(a.path), Path(a.out_pdf)))
     else:
         for p in render(Path(a.path), Path(a.out_dir)):
             print(p)
@@ -73,6 +76,8 @@ def main(argv=None):
         elif a.cmd == "render":
             for p in deck.render(Path(a.pptx), Path(a.out_dir)):
                 print(p)
+        elif a.cmd == "pdf":
+            print(deck.pdf(Path(a.pptx), Path(a.out_pdf)))
     except (deck.DeckError, doc.DocError, sheet.SheetError, PackageError, FileNotFoundError) as e:
         sys.exit(str(e))
     return 0
