@@ -24,6 +24,7 @@ outside a placeholder or a layout that is not the master's.
   python3 -m brokkr deck render [--package DIR] OUT.pptx PNG_DIR   (needs podman and pdftoppm)
 """
 import io
+import math
 import re
 import shutil
 import subprocess
@@ -42,7 +43,9 @@ from . import morph_test
 from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
-SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
+SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition", "chart"}
+CHART_KEYS = {"categories", "series", "name"}  # a slide's chart: its data, and which chart when it has more
+SERIES_KEYS = {"name", "values"}
 ELEMENT_KEYS = {"text", "level", "slot", "detail", "icon", "code", "emphasis", "click", "lang", "image"}
 EMPHASES = {"number"}
 # A short number: digits with separators, an optional sign or comparison before and a
@@ -283,6 +286,47 @@ def _code_kind(el, code, where):
     return lang, image
 
 
+def _chart(chart, where):
+    """A slide's `chart`: categories (strings), series ({name, values}, one number per category)
+    and, for a slide with more than one chart, the name of the chart's shape."""
+    where = f"{where}: chart"
+    if not isinstance(chart, dict):
+        raise DeckError(f"{where} is a mapping of categories, series and (on a slide with more charts) name")
+    extra = set(chart) - CHART_KEYS
+    if extra:
+        raise DeckError(f"{where}: unknown key {sorted(extra)}; the kit's chart keeps its type, colors and formats")
+    cats = chart.get("categories")
+    if not isinstance(cats, list) or not cats or not all(isinstance(c, str) and c.strip() for c in cats):
+        raise DeckError(f"{where}: categories is a list of non-empty strings")
+    for c in cats:
+        _plain(c, where, "a category")
+    series = chart.get("series")
+    if not isinstance(series, list) or not series:
+        raise DeckError(f"{where}: series is a list of mappings with a name and values")
+    out = []
+    for k, ser in enumerate(series, 1):
+        at = f"{where}, series {k}"
+        if not isinstance(ser, dict):
+            raise DeckError(f"{at}: a series is a mapping with a name and values")
+        extra = set(ser) - SERIES_KEYS
+        if extra:
+            raise DeckError(f"{at}: unknown key {sorted(extra)}; the kit's chart keeps its colors and formats")
+        if not isinstance(ser.get("name"), str) or not ser["name"].strip():
+            raise DeckError(f"{at}: a series needs a name")
+        _plain(ser["name"], at, "name")
+        values = ser.get("values")
+        if not isinstance(values, list) or not all(
+                isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values):
+            raise DeckError(f"{at}: values is a list of numbers")
+        if len(values) != len(cats):
+            raise DeckError(f"{at}: {len(values)} values for {len(cats)} categories; give one value per category")
+        out.append({"name": ser["name"], "values": values})
+    name = chart.get("name")
+    if name is not None and (not isinstance(name, str) or not name.strip()):
+        raise DeckError(f"{where}: name is the name of the chart's shape, a string")
+    return {"categories": cats, "series": out, "name": name}
+
+
 def validate(data):
     """Check a parsed deck.yaml and return it normalized; raise DeckError otherwise."""
     if not isinstance(data, dict):
@@ -354,6 +398,7 @@ def validate(data):
             "elements": [_element(e, f"{where}, element {i}") for i, e in enumerate(elements, 1)],
             "notes": s.get("notes"), "source": s.get("source"), "library": s.get("library"),
             "transition": s.get("transition"),
+            "chart": None if s.get("chart") is None else _chart(s["chart"], where),
         })
     return {"title": data["title"], "mode": data["mode"], "language": data["language"],
             "footer": data.get("footer") or package().get("styles.footer").format(title=data["title"]),
@@ -504,6 +549,8 @@ def _fill(prs, s, layout, number, deck):
                 steps[i].append((pic, None))
     if items:
         _progress_strip(slide, layout, items, items.index(s["claim"]), lang, where)
+    if s["chart"]:
+        _fill_chart(slide, s["chart"], where)
 
     if s["source"]:
         source = _source_idx()
@@ -530,6 +577,50 @@ def _fill(prs, s, layout, number, deck):
                 clicks.append(steps[i])
         _slide_put(slide._element, _timing(clicks))
     return slide
+
+
+CH = "{http://schemas.openxmlformats.org/drawingml/2006/chart}"
+
+
+def _shapes_in(shapes):
+    """The shapes, those in groups too."""
+    for sh in shapes:
+        if sh.shape_type == 6:  # MSO_SHAPE_TYPE.GROUP
+            yield from _shapes_in(sh.shapes)
+        else:
+            yield sh
+
+
+def _fill_chart(slide, chart, where):
+    """Replace the data of the slide's chart (the one chart.name names, when there are more).
+    python-pptx's replace_data rewrites the series in the XML cache and the embedded workbook;
+    the chart's type, colors and formats stay, a series added takes the look of the last one,
+    and the values keep the number format the kit's first series has."""
+    from pptx.chart.data import CategoryChartData
+    frames = [sh for sh in _shapes_in(slide.shapes) if getattr(sh, "has_chart", False)]
+    names = ", ".join(repr(sh.name) for sh in frames)
+    if not frames:
+        raise DeckError(f"{where}: chart, but the slide holds no chart; a chart comes with a kit composition "
+                        f"(library:) that has one")
+    if chart["name"] is not None:
+        named = [sh for sh in frames if sh.name == chart["name"]]
+        if len(named) != 1:
+            raise DeckError(f"{where}: chart.name {chart['name']!r} names {len(named) or 'no'} chart"
+                            f"{'s' if len(named) > 1 else ''} of the slide; its charts are {names}")
+        frames = named
+    elif len(frames) > 1:
+        raise DeckError(f"{where}: the slide holds {len(frames)} charts ({names}); give chart.name to say which")
+    target = frames[0].chart
+    space = target._chartSpace
+    if next(space.iter(f"{CH}scatterChart", f"{CH}bubbleChart"), None) is not None:
+        raise DeckError(f"{where}: chart {frames[0].name!r} is an XY or bubble chart; deck.yaml fills a chart "
+                        f"with categories (column, bar, line, pie, area)")
+    fmt = space.find(f".//{CH}ser/{CH}val/{CH}numRef/{CH}numCache/{CH}formatCode")
+    data = CategoryChartData(number_format=fmt.text if fmt is not None and fmt.text else "General")
+    data.categories = chart["categories"]
+    for ser in chart["series"]:
+        data.add_series(ser["name"], ser["values"])
+    target.replace_data(data)
 
 
 def _fill_slots(slide, phs, by_slot, where, lang, chapter, steps, used):
@@ -1489,9 +1580,11 @@ def _relink(el, kit_part, slide_part, shared):
 def _carry(rel, owner, shared):
     """The rId in `owner` for a copy of a kit relationship's target. A copy is keyed by the kit's
     part itself, not its name (two kits both have an image9.png). Media is copied once per deck;
-    any other part (a chart) once per slide, with every relationship of its own (its workbook)."""
+    any other part (a chart) once per slide, with every relationship of its own (its workbook),
+    as the part class python-pptx gives it on reading, so a chart's data can be replaced."""
     from lxml import etree
-    from pptx.opc.package import Part
+    from pptx.opc.package import Part, PartFactory, XmlPart
+    from pptx.oxml import parse_xml
     if rel.is_external:
         return owner.relate_to(rel.target_ref, rel.reltype, is_external=True)
     src = rel.target_part
@@ -1499,7 +1592,8 @@ def _carry(rel, owner, shared):
     if share and src in shared:
         return owner.relate_to(shared[src], rel.reltype)
     tmpl = re.sub(r"\d*(?=\.\w+$)", "%d", str(src.partname), count=1)
-    part = Part(owner.package.next_partname(tmpl), src.content_type, owner.package, src.blob)
+    part = (Part if share else PartFactory)(owner.package.next_partname(tmpl), src.content_type, owner.package,
+                                            src.blob)
     if share:
         shared[src] = part
     rid = owner.relate_to(part, rel.reltype)  # reachable before its own parts take their names
@@ -1513,7 +1607,11 @@ def _carry(rel, owner, shared):
                         node.set(key, ids[value])
                     else:
                         del node.attrib[key]
-        part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+        if isinstance(part, XmlPart):
+            part._element = parse_xml(blob)
+        else:
+            part._blob = blob
     return rid
 
 

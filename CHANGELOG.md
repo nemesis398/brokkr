@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `deck.yaml`: a slide gains `chart:` (`categories`, `series` of `name` and `values`, and
+  `name` for a slide with more than one chart), which replaces the data of the chart its kit
+  composition brought, in the XML cache and the embedded workbook; type, colors and number
+  format stay. A copied chart is now python-pptx's chart part, not a plain part.
 - `render` and `pdf` no longer carry the "Unregistered Version" stamp: they convert with the
   builder release's `x2t` instead of `docbuilder`, which stamps every file it saves.
   `docbuilder` still builds the font cache, in the same container run. A failed run is one

@@ -58,6 +58,24 @@ syntax colors from the package's `code.syntax`; `image: true` renders it with Ch
 `freeze` as a picture, the SVG embedded with a PNG fallback like a pictogram
 (`lang: ansi` hands terminal output with its own colors over as it is).
 
+A slide whose kit composition holds a chart replaces the chart's data with `chart:`, in the
+XML and in the embedded workbook; the chart keeps its type, colors and number format, and a
+series added takes the look of the last one. `categories` is a list of strings, `series` a
+list of `name` and `values`, one number per category. A slide with more than one chart
+names its shape in `chart.name`; a slide with no chart is refused.
+
+```yaml
+- type: title-only
+  claim: Builds grew in spring.
+  library: basics#12
+  elements: [Builds per week]
+  chart:
+    categories: [Jan, Feb, Mar, Apr]
+    series:
+      - {name: Builds, values: [12, 18, 15, 21]}
+      - {name: Failures, values: [3, 2, 4, 1.5]}
+```
+
 `render`, `pdf` and the morph check run the ONLYOFFICE document builder in a container
 with no network. `BROKKR_BUILDER_DIR` names the unpacked builder (default
 `~/Work/onlyoffice-documentbuilder-10.0.0`), `BROKKR_IMAGE` the image it runs in
