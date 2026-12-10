@@ -57,15 +57,16 @@ def _language(data, where):
 
 # --- the source ---------------------------------------------------------------
 
-def _text(value, where, key, required=True):
+def _text(value, where, key, required=True, error=DocError):
+    """A source text, plain; refused as `error` (the generator's own) naming the place."""
     if value is None and not required:
         return None
     if not isinstance(value, str) or (required and not value.strip()):
-        raise DocError(f"{where}: {key} is a text" + (" and not empty" if required else ""))
+        raise error(f"{where}: {key} is a text" + (" and not empty" if required else ""))
     try:
         return _plain(value, where, key)
     except ValueError as e:
-        raise DocError(str(e)) from None
+        raise error(str(e)) from None
 
 
 def _block(b, where):

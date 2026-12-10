@@ -13,10 +13,12 @@ template's styles, below its style's size, or in a color outside the package's t
 import datetime
 import math
 import re
+from functools import partial
 from pathlib import Path
 
-from .deck import LANGUAGES, _plain, load_yaml, package, token_colors
+from .deck import LANGUAGES, load_yaml, package, token_colors
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
+from .doc import _text as _doc_text
 from .package import SHEET_COLUMNS, SHEET_STYLES
 
 SHEET_KEYS = {"name", "title", "subtitle", "info", "columns", "rows", "total"}
@@ -48,27 +50,20 @@ def _column_style(kind):
 
 # --- the source ---------------------------------------------------------------
 
-def _text(value, where, key, required=True):
-    if value is None and not required:
-        return None
-    if not isinstance(value, str) or (required and not value.strip()):
-        raise SheetError(f"{where}: {key} is a text" + (" and not empty" if required else ""))
-    try:
-        return _plain(value, where, key)
-    except ValueError as e:
-        raise SheetError(str(e)) from None
+_text = partial(_doc_text, error=SheetError)
 
 
 def _cell(value, col, where):
     t = col["type"]
     if value is None:
         return None
+    figure = isinstance(value, (int, float)) and not isinstance(value, bool)
     ok = {
         "text": isinstance(value, str),
         "int": isinstance(value, int) and not isinstance(value, bool),
-        "number": isinstance(value, (int, float)) and not isinstance(value, bool),
-        "euro": isinstance(value, (int, float)) and not isinstance(value, bool),
-        "percent": isinstance(value, (int, float)) and not isinstance(value, bool),
+        "number": figure,
+        "euro": figure,
+        "percent": figure,
         "date": isinstance(value, datetime.date),
     }[t]
     if ok and isinstance(value, float) and not math.isfinite(value):
@@ -102,12 +97,13 @@ def _sheet(s, where, seen):
         extra = set(c) - COLUMN_KEYS
         if extra:
             raise SheetError(f"{where}: " + UNKNOWN.format(sorted(extra)))
-        if c.get("type", "text") not in TYPES:
+        kind = c.get("type", "text")
+        if kind not in TYPES:
             raise SheetError(f"{where}: column type is one of {sorted(TYPES)}")
         w = c.get("width")
         if w is not None and not (isinstance(w, int) and not isinstance(w, bool) and 4 <= w <= 100):
             raise SheetError(f"{where}: width is 4 to 100")
-        columns.append({"name": _text(c.get("name"), where, "column name"), "type": c.get("type", "text"), "width": w})
+        columns.append({"name": _text(c.get("name"), where, "column name"), "type": kind, "width": w})
     rows = s.get("rows")
     if not isinstance(rows, list):
         raise SheetError(f"{where}: rows are missing")

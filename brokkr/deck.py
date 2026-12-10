@@ -24,11 +24,9 @@ outside a placeholder or a layout that is not the master's.
   python3 -m brokkr deck render [--package DIR] OUT.pptx PNG_DIR   (needs podman and pdftoppm)
 """
 import io
-import json
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import unicodedata
 import uuid
@@ -41,7 +39,7 @@ import yaml
 
 from . import code as codelib
 from . import morph_test
-from .package import LANGUAGES, PackageError, discover
+from .package import LANGUAGES, PackageError, discover  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
 SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition"}
