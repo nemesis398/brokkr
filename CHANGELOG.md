@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `doc pdf` and `sheet pdf` demand the fonts the built file's styles name, not the ones the tokens name:
+  a docx's fonts are those of the styles its body uses (the document defaults, a style by its `basedOn`
+  chain, a run's own font, a theme slot resolved through the document's theme), an xlsx's those of the cell
+  formats of the cells that hold a value. So a package's templates made by hand, in a font of their own,
+  pass, and a font a template sets but the document never uses is not demanded. A file that names no font,
+  or cannot be read, is checked as in 0.4.1 (the tokens' heading and body font, or every font they name).
+  `deck pdf` still demands every font the tokens name.
+
 ## 0.4.1 - 2026-12-10
 
 - `doc pdf` demands only the heading and body font (the theme's `major` and `minor` fonts) and

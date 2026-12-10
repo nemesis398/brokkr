@@ -158,6 +158,7 @@ def test_the_package_loads_while_a_font_folder_is_missing(plain, tmp_path, monke
 
 @pytest.mark.parametrize("tool", SOURCES)
 def test_pdf_mounts_every_font_folder(plain, tmp_path, monkeypatch, podman, tool):
+    monkeypatch.setattr(deck, "office_fonts", lambda *a: [])  # what is mounted is the question, not what the file names
     root = with_font_paths(plain, tmp_path, monkeypatch, ["fonts", "more/fonts"])
     dirs = folders(root, "fonts", "more/fonts")
     src = built(root, tmp_path, tool)
@@ -179,6 +180,7 @@ def test_render_mounts_the_font_folder(plain, tmp_path, monkeypatch, podman):
 
 @pytest.mark.parametrize("tool", SOURCES)
 def test_without_fonts_nothing_is_mounted(plain, tmp_path, monkeypatch, podman, tool):
+    monkeypatch.setattr(deck, "office_fonts", lambda *a: [])  # the plain templates name Calibri; no PDF font check here
     monkeypatch.setattr(deck, "_PACKAGE", deck._PACKAGE)
     src = built(plain.root, tmp_path, tool)
     podman(PAGES[tool])

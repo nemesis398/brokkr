@@ -54,9 +54,11 @@ renders, the kit compositions by tag with their renders, and the diagram palette
 signature when the package has them.
 
 `pdf` turns a pptx, docx or xlsx into a PDF (a deck: one page per slide) and refuses one
-that has no page or lacks a font: every font the tokens name for a deck, the heading and body font
-(the theme's `major` and `minor`) for a docx and the body font (`minor`) for an xlsx; it needs
-`pdfinfo` and `pdffonts` (poppler).
+that has no page or lacks a font: every font the tokens name for a deck, the fonts the styles of a docx or xlsx
+name (a docx's: those of the styles its body uses, a theme slot resolved through its theme; an xlsx's: those of
+the cells that hold a value), so a template made by hand passes with its own font. A file that names no font
+is checked against the tokens' heading and body font (`major`, `minor`) for a docx and body font (`minor`) for
+an xlsx, or every font the tokens name; it needs `pdfinfo` and `pdffonts` (poppler).
 
 `palette` writes the `diagram:` section as the flat JSON profile the diagram skill reads,
 by default to `diagram-profiles/<name>.json` in the package.
