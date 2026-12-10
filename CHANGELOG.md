@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `doc pdf` and `sheet pdf` demand only the fonts their template uses (the theme's `major` and `minor`
+  fonts), not every font the tokens name, so a package with a display font that a document never
+  sets can pass. `deck pdf` still demands every font the tokens name.
+
 ## 0.4.0 - 2026-12-10
 
 - `deck artifact` draws a slide title in the color of the master's title style (a new `--title` custom
