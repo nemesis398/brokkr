@@ -270,11 +270,18 @@ def test_the_title_and_chapter_layouts_carry_an_eyebrow_above_the_title(styled):
         assert not [ph for ph in layouts[name].iter(f"{P}ph") if ph.get("idx") == EYEBROW_IDX], name
 
 
-def test_the_design_yaml_fills_the_eyebrow_as_the_second_slot(styled):
-    types = yaml.safe_load((styled / "paper" / "design.yaml").read_text(encoding="utf-8"))["layouts"]["types"]
+def test_the_design_yaml_names_the_eyebrow_placeholder_beside_the_source_line(styled):
+    layouts_ = yaml.safe_load((styled / "paper" / "design.yaml").read_text(encoding="utf-8"))["layouts"]
+    assert layouts_["eyebrow_idx"] == int(EYEBROW_IDX) and layouts_["source_idx"] == 13
     for kind in ("title", "chapter", "title-band", "title-accent", "chapter-band", "chapter-accent"):
-        assert types[kind]["slots"] == [1, int(EYEBROW_IDX)], kind
-    assert types["content"]["slots"] == [10]
+        assert layouts_["types"][kind]["slots"] == [1], kind
+    assert builder.layouts_yaml(serif.spec()) == builder.LAYOUTS_YAML
+
+
+def test_ctx_carries_the_style_and_the_eyebrow_index():
+    styled_ctx, plain_ctx = builder.Ctx(serif.spec(styled=True), "paper"), builder.Ctx(serif.spec(), "paper")
+    assert styled_ctx.style is serif.STYLE and styled_ctx.EYEBROW_IDX == int(EYEBROW_IDX)
+    assert plain_ctx.style is None and plain_ctx.EYEBROW_IDX is None
 
 
 def test_the_kit_title_and_chapter_slides_show_the_eyebrow(styled):
@@ -351,17 +358,57 @@ def test_every_styled_kit_composition_builds_and_checks(paper, tmp_path):
     assert drawn > 80
 
 
-def test_a_title_slide_fills_its_eyebrow_and_checks(paper, tmp_path):
+def _deck(tmp_path, *slides):
     src, out = tmp_path / "deck.yaml", tmp_path / "deck.pptx"
-    src.write_text(yaml.safe_dump({"title": "T", "mode": "show", "language": "en", "slides": [
-        {"type": "title", "claim": "A styled deck", "elements": ["Set in a script", {"text": "Über Größe", "slot": 2}]},
-        {"type": "chapter-band", "claim": "A chapter", "elements": ["What it covers", {"text": "Kapitel", "slot": 2}]}]},
-        allow_unicode=True), encoding="utf-8")
+    src.write_text(yaml.safe_dump({"title": "T", "mode": "show", "language": "en", "slides": list(slides)},
+                                  allow_unicode=True), encoding="utf-8")
+    return src, out
+
+
+def test_a_title_slide_fills_its_eyebrow_from_the_eyebrow_key_and_checks(paper, tmp_path):
+    src, out = _deck(tmp_path,
+                     {"type": "title", "claim": "A styled deck", "eyebrow": "Über Größe", "elements": ["Set in a script"]},
+                     {"type": "chapter-band", "claim": "A chapter", "eyebrow": "Kapitel", "elements": ["What it covers"]},
+                     {"type": "title", "claim": "No eyebrow", "elements": ["A subtitle"]})
     deck.build_pptx(src, out)
     assert deck.check_pptx(out) == []
     with zipfile.ZipFile(out) as z:
-        first = z.read("ppt/slides/slide1.xml").decode()
-    assert "Über Größe" in first and f'idx="{EYEBROW_IDX}"' in first
+        first, second, third = (z.read(f"ppt/slides/slide{n}.xml").decode() for n in (1, 2, 3))
+    assert "Über Größe" in first and f'idx="{EYEBROW_IDX}"' in first and "Set in a script" in first
+    assert "Kapitel" in second and f'idx="{EYEBROW_IDX}"' in second
+    assert f'idx="{EYEBROW_IDX}"' not in third  # an eyebrow placeholder left empty is dropped
+
+
+def test_the_eyebrow_is_no_element_and_no_slot(paper, tmp_path):
+    src, out = _deck(tmp_path, {"type": "title", "claim": "A", "elements": ["Sub", {"text": "Kicker", "slot": 2}]})
+    with pytest.raises(deck.DeckError, match="slot 2"):
+        deck.build_pptx(src, out)
+    src, out = _deck(tmp_path, {"type": "title", "claim": "A", "eyebrow": {"text": "Kicker", "detail": ["x"]}})
+    with pytest.raises(deck.DeckError, match="eyebrow is a string"):
+        deck.build_pptx(src, out)
+
+
+@pytest.mark.parametrize("slide", [{"type": "content", "claim": "A", "eyebrow": "Kicker", "elements": ["Text"]},
+                                   {"type": "title-only", "claim": "A", "eyebrow": "Kicker"}])
+def test_an_eyebrow_on_a_layout_without_its_placeholder_is_refused_in_one_line(paper, tmp_path, slide):
+    src, out = _deck(tmp_path, slide)
+    with pytest.raises(deck.DeckError, match="has no eyebrow placeholder") as err:
+        deck.build_pptx(src, out)
+    assert "\n" not in str(err.value)
+
+
+def test_an_eyebrow_in_a_package_without_one_is_refused_in_one_line(plain, tmp_path):
+    src, out = _deck(tmp_path, {"type": "title", "claim": "A", "eyebrow": "Kicker", "elements": ["Sub"]})
+    with pytest.raises(deck.DeckError, match="has no eyebrow placeholder"):
+        deck.build_pptx(src, out)
+
+
+def test_a_kit_title_slide_has_no_eyebrow_field(paper):
+    entries = json.loads(paper.file("library_index").read_text(encoding="utf-8"))["slides"]
+    for e in entries:
+        if e["layout"] in TITLE_LAYOUTS:
+            names = [f["name"] for f in deck.kit_fields(f"{e['kit']}#{e['slide']}")]
+            assert "Eyebrow" not in names, (e["name"], names)
 
 
 def _module(name, entries):
@@ -467,3 +514,4 @@ def test_without_a_style_no_hook_shows(unstyled):
         assert not [n for n in z.namelist() if re.fullmatch(r"word/header\d+\.xml", n)]
     types_ = yaml.safe_load((unstyled / "design.yaml").read_text(encoding="utf-8"))["layouts"]["types"]
     assert types_["title"]["slots"] == [1]
+    assert "eyebrow_idx" not in yaml.safe_load((unstyled / "design.yaml").read_text(encoding="utf-8"))["layouts"]

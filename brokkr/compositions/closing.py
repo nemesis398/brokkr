@@ -77,8 +77,7 @@ def contact_two(slide, ctx):
 def compositions(ctx):
     out = []
     # With an eyebrow in the package's style, the title layouts carry its placeholder: the closing slides show it.
-    style = getattr(ctx, "style", None)
-    eyebrow = {16: "[Eyebrow]"} if style is not None and style.eyebrow is not None else {}
+    eyebrow = {ctx.EYEBROW_IDX: "[Eyebrow]"} if ctx.EYEBROW_IDX is not None else {}
     for n in (3, 4, 5):
         out.append(dict(name=f"next-steps-{n}-checklist", title=f"{WORDS[n]} next steps as a checklist",
                         tags=["next-steps"], layout="Title Only", kind="next-steps", count=n, variant=1,

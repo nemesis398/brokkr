@@ -25,7 +25,6 @@ Nothing here names a package, a color or a font: they all come from the Spec.
 import copy
 import importlib.util
 import json
-import re
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -241,55 +240,44 @@ class Spec:
                                  f"no compositions(ctx)")
 
 
-# The layouts section of design.yaml: tied to the master's layout names, so it lives with the master.
-LAYOUTS_YAML = """\
-layouts:
-  types:
-    title: {name: Title, slots: [1]}
-    chapter: {name: Chapter, slots: [1]}
-    agenda: {name: Agenda, slots: agenda}
-    content: {name: Content, slots: [10]}
-    two-content: {name: Two Content, slots: [1, 2]}
-    three-content: {name: Three Content, slots: [1, 2, 3]}
-    quote: {name: Quote, slots: [14, 15]}
-    title-only: {name: Title Only, slots: []}
-    title-band: {name: Title Band, slots: [1]}
-    title-accent: {name: Title Accent, slots: [1]}
-    chapter-band: {name: Chapter Band, slots: [1]}
-    chapter-accent: {name: Chapter Accent, slots: [1]}
-    quote-band: {name: Quote Band, slots: [14, 15]}
-    quote-accent: {name: Quote Accent, slots: [14, 15]}
-    image-left: {name: Image Left, slots: [1]}
-    image-right: {name: Image Right, slots: [1]}
-    image-full: {name: Image Full, slots: []}
-    image-grid-2: {name: Image Grid 2, slots: []}
-    image-grid-3: {name: Image Grid 3, slots: []}
-    image-grid-4: {name: Image Grid 4, slots: []}
-    image-caption: {name: Image Caption, slots: [1]}
-  source_idx: 13
-  # Chapter Accent has no progress strip (its ground is the accent, where the strip's colors would vanish),
-  # so it is a divider outside the agenda and not listed here.
-  chapter: [Chapter, Chapter Band]
-  agenda: [Agenda]
-  quote: [Quote, Quote Band, Quote Accent]
-"""
+# The layouts section of design.yaml: tied to the master's layout names, so it lives with the master. Per slide
+# type: its layout and the placeholder idx of each slot ("agenda" pairs numbers and texts by geometry).
+LAYOUT_TYPES = (
+    ("title", "Title", [1]), ("chapter", "Chapter", [1]), ("agenda", "Agenda", "agenda"),
+    ("content", "Content", [10]), ("two-content", "Two Content", [1, 2]),
+    ("three-content", "Three Content", [1, 2, 3]), ("quote", "Quote", [14, 15]), ("title-only", "Title Only", []),
+    ("title-band", "Title Band", [1]), ("title-accent", "Title Accent", [1]), ("chapter-band", "Chapter Band", [1]),
+    ("chapter-accent", "Chapter Accent", [1]), ("quote-band", "Quote Band", [14, 15]),
+    ("quote-accent", "Quote Accent", [14, 15]), ("image-left", "Image Left", [1]),
+    ("image-right", "Image Right", [1]), ("image-full", "Image Full", []), ("image-grid-2", "Image Grid 2", []),
+    ("image-grid-3", "Image Grid 3", []), ("image-grid-4", "Image Grid 4", []),
+    ("image-caption", "Image Caption", [1]))
+SOURCE_IDX = 13  # the placeholder of a slide's source line
+
+
+def _layouts_yaml(eyebrow_idx=None):
+    """The layouts section from LAYOUT_TYPES; EYEBROW_IDX, when given, names the placeholder a slide's eyebrow
+    goes into, beside the source line's."""
+    def slots(s):
+        return s if isinstance(s, str) else "[" + ", ".join(str(n) for n in s) + "]"
+    return ("layouts:\n  types:\n"
+            + "".join(f"    {kind}: {{name: {name}, slots: {slots(s)}}}\n" for kind, name, s in LAYOUT_TYPES)
+            + f"  source_idx: {SOURCE_IDX}\n"
+            + (f"  eyebrow_idx: {eyebrow_idx}\n" if eyebrow_idx is not None else "")
+            + "  # Chapter Accent has no progress strip (its ground is the accent, where the strip's colors would vanish),\n"
+            "  # so it is a divider outside the agenda and not listed here.\n"
+            "  chapter: [Chapter, Chapter Band]\n  agenda: [Agenda]\n  quote: [Quote, Quote Band, Quote Accent]\n")
+
+
+LAYOUTS_YAML = _layouts_yaml()
 NAMED_LAYOUTS = ("Title, Title Band, Title Accent, Chapter, Chapter Band, Chapter Accent, Agenda, Quote, Quote Band,"
                  " Quote Accent")
 
 
-# The layout types whose layout carries the eyebrow placeholder when the style has an eyebrow.
-EYEBROW_TYPES = ("title", "chapter", "title-band", "title-accent", "chapter-band", "chapter-accent")
-
-
 def layouts_yaml(spec):
-    """LAYOUTS_YAML for the spec: with an eyebrow in its style, the title and chapter types fill the eyebrow
-    placeholder from their second slot."""
-    if spec.style is None or spec.style.eyebrow is None:
-        return LAYOUTS_YAML
-    out = LAYOUTS_YAML
-    for kind in EYEBROW_TYPES:
-        out = re.sub(rf"(\n    {kind}: \{{name: [^,]+, slots: )\[1\]\}}", rf"\g<1>[1, {EYEBROW_IDX}]}}", out)
-    return out
+    """The layouts section of design.yaml for the spec: with an eyebrow in its style, eyebrow_idx names the
+    placeholder the title and chapter layouts carry for it, which a slide's eyebrow key fills."""
+    return _layouts_yaml(EYEBROW_IDX if spec.style is not None and spec.style.eyebrow is not None else None)
 
 
 def default_design(spec, flavor):

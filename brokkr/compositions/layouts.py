@@ -11,8 +11,7 @@ def _bare(slide, ctx):
 def compositions(ctx):
     out = []
     # With an eyebrow in the package's style, the title and chapter layouts carry its placeholder: the kit shows it.
-    style = getattr(ctx, "style", None)
-    eyebrow = {16: "[Eyebrow]"} if style is not None and style.eyebrow is not None else {}
+    eyebrow = {ctx.EYEBROW_IDX: "[Eyebrow]"} if ctx.EYEBROW_IDX is not None else {}
 
     def add(name, title, tag, layout, kind, variant, heading, placeholders, count=0):
         out.append(dict(name=name, title=title, tags=[tag], layout=layout, kind=kind, variant=variant, count=count,
