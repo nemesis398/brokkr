@@ -25,22 +25,24 @@ def _latin(font):
     return f'<a:latin typeface="{font}"/>' if font else ""
 
 
-def _lst(sizes, color=None, bold=False, plain=False, algn=None, font=None):
-    """A list style: one level per size; plain levels have no bullet and no indent; `font` sets the typeface."""
+def _lst(sizes, color=None, bold=False, plain=False, algn=None, font=None, rpr="", ppr=""):
+    """A list style: one level per size; plain levels have no bullet and no indent; `font` sets the typeface;
+    `rpr` adds run attributes (an eyebrow's cap and spc), `ppr` paragraph properties before the bullet's."""
     if not sizes:
         return "<a:lstStyle/>"
     lv = ""
     for n, sz in enumerate(sizes, 1):
         attrs = (' marL="0" indent="0"' if plain else "") + (f' algn="{algn}"' if algn else "")
-        lv += (f'<a:lvl{n}pPr{attrs}>{"<a:buNone/>" if plain else ""}'
-               f'<a:defRPr sz="{sz}"{BOLD if bold else ""}>{_fill(color)}{_latin(font)}</a:defRPr>'
+        lv += (f'<a:lvl{n}pPr{attrs}>{ppr}{"<a:buNone/>" if plain else ""}'
+               f'<a:defRPr sz="{sz}"{BOLD if bold else ""}{rpr}>{_fill(color)}{_latin(font)}</a:defRPr>'
                f'</a:lvl{n}pPr>')
     return f"<a:lstStyle>{lv}</a:lstStyle>"
 
 
 def ph(sid, name, kind, idx, box, sizes=(), color=None, bold=False, plain=False, algn=None, anchor=None,
-       autofit=False, font=None):
-    """A layout placeholder: kind is title, ctrTitle, subTitle, body, ftr or sldNum."""
+       autofit=False, font=None, rpr="", ppr=""):
+    """A layout placeholder: kind is title, ctrTitle, subTitle, body, ftr or sldNum; `rpr` adds run attributes
+    to its levels, `ppr` paragraph properties."""
     attrs = (f' type="{kind}"' if kind != "obj" else "") + (f' idx="{idx}"' if idx is not None else "")
     inner = "<a:spAutoFit/>" if autofit else ""
     anchor_attr = f' anchor="{anchor}"' if anchor else ""
@@ -52,23 +54,25 @@ def ph(sid, name, kind, idx, box, sizes=(), color=None, bold=False, plain=False,
         para = "<a:p/>"
     return (f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>'
             f'<p:nvPr><p:ph{attrs}/></p:nvPr></p:nvSpPr><p:spPr>{_xfrm(*box)}</p:spPr>'
-            f'<p:txBody>{body}{_lst(sizes, color, bold, plain, algn, font)}{para}</p:txBody></p:sp>')
+            f'<p:txBody>{body}{_lst(sizes, color, bold, plain, algn, font, rpr, ppr)}{para}</p:txBody></p:sp>')
 
 
 def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=False, algn=None, ppr="",
-         anchor=None, nowrap=False):
+         anchor=None, nowrap=False, av="", effects="", rpr=""):
     """A drawn shape. paras are (text, size in hundredths of a point[, bold[, scheme color]]); nowrap keeps the
-    text on one line (a number in a small circle)."""
+    text on one line (a number in a small circle). av is the geometry's adjust values (a:gd elements), effects
+    the shape's a:effectLst, rpr more attributes for every run (an eyebrow's cap and spc)."""
     ln = f'<a:ln w="12700">{_fill(line)}</a:ln>' if line else ("<a:ln><a:noFill/></a:ln>" if fill else "")
-    sp_pr = f'<p:spPr>{_xfrm(*box)}<a:prstGeom prst="{geom}"><a:avLst/></a:prstGeom>' + (
-        _fill(fill) if fill else ("<a:noFill/>" if txbox else "")) + f"{ln}</p:spPr>"
+    av_lst = f"<a:avLst>{av}</a:avLst>" if av else "<a:avLst/>"
+    sp_pr = f'<p:spPr>{_xfrm(*box)}<a:prstGeom prst="{geom}">{av_lst}</a:prstGeom>' + (
+        _fill(fill) if fill else ("<a:noFill/>" if txbox else "")) + f"{ln}{effects}</p:spPr>"
     tx = ""
     if paras or not txbox:
         ps = ""
         for text, sz, *rest in paras:
             bold, color = (rest + [False, None])[:2]
             p_pr = (f'<a:pPr algn="{algn}">{ppr}</a:pPr>' if algn else (f"<a:pPr>{ppr}</a:pPr>" if ppr else ""))
-            ps += (f'<a:p>{p_pr}<a:r><a:rPr lang="en-US" sz="{sz}"{BOLD if bold else ""}>'
+            ps += (f'<a:p>{p_pr}<a:r><a:rPr lang="en-US" sz="{sz}"{BOLD if bold else ""}{rpr}>'
                    f'{_fill(color)}</a:rPr><a:t>{text}</a:t></a:r><a:endParaRPr lang="en-US" sz="{sz}"/></a:p>')
         body = ('wrap="none"' if nowrap else 'wrap="square"') + (f' anchor="{anchor}"' if anchor else "")
         tx = f'<p:txBody><a:bodyPr {body}/><a:lstStyle/>{ps or "<a:p/>"}</p:txBody>'
@@ -76,8 +80,8 @@ def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=Fals
     return f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/>{nv}<p:nvPr/></p:nvSpPr>{sp_pr}{tx}</p:sp>'
 
 
-def text(sid, name, box, paras, algn=None, ppr="", anchor=None):
-    return rect(sid, name, box, paras=paras, txbox=True, algn=algn, ppr=ppr, anchor=anchor)
+def text(sid, name, box, paras, algn=None, ppr="", anchor=None, rpr=""):
+    return rect(sid, name, box, paras=paras, txbox=True, algn=algn, ppr=ppr, anchor=anchor, rpr=rpr)
 
 
 def group(sid, name, children):
@@ -94,3 +98,77 @@ def group(sid, name, children):
 def content_box(x=M, cx=CW):
     """(x, y, cx, cy) of the content placeholder: the area under the title rule."""
     return (x, 1800000, cx, 3950000)
+
+
+# --- the style hooks (builder/style.py): every helper draws exactly rect() when the style is None ---------------
+
+PILL = 50000  # a roundRect's largest adjust value: half the shorter side, a fully rounded end
+
+
+def _round(radius, box):
+    """The roundRect adjust value of RADIUS on BOX: the radius as a share of the shorter side, in 1/100000."""
+    return min(PILL, round(radius * 100000 / max(1, min(box[2], box[3]))))
+
+
+def _rounded(radius, box):
+    return dict(geom="roundRect", av=f'<a:gd name="adj" fmla="val {_round(radius, box)}"/>') if radius else {}
+
+
+def shadow_xml(shadow):
+    """The a:effectLst of an outer shadow (style.Shadow): its blur, distance and direction, its color a scheme
+    slot at its opacity."""
+    return (f'<a:effectLst><a:outerShdw blurRad="{shadow.blur}" dist="{shadow.distance}" '
+            f'dir="{round(shadow.direction * 60000)}" algn="t" rotWithShape="0"><a:schemeClr val="{shadow.slot}">'
+            f'<a:alpha val="{round(shadow.alpha * 100000)}"/></a:schemeClr></a:outerShdw></a:effectLst>')
+
+
+def card(sid, name, box, style, fill="bg2", **kw):
+    """A card: the panel-colored sheet a text sits on. A style rounds it by card_radius, fills it in card_fill,
+    draws a card_border around it and its shadow under it."""
+    if style is None:
+        return rect(sid, name, box, fill=fill, **kw)
+    extra = _rounded(style.card_radius, box)
+    if style.shadow:
+        extra["effects"] = shadow_xml(style.shadow)
+    line = kw.pop("line", None)
+    return rect(sid, name, box, fill=style.card_fill or fill, line=style.card_border or line, **extra, **kw)
+
+
+def panel(sid, name, box, style, fill="bg2", **kw):
+    """A panel: a ground behind a column or a row. A style rounds it by panel_radius."""
+    if style is None:
+        return rect(sid, name, box, fill=fill, **kw)
+    return rect(sid, name, box, fill=fill, **_rounded(style.panel_radius, box), **kw)
+
+
+def bar(sid, name, box, style, fill="accent1", radius=None):
+    """An accent bar along a card's edge (horizontal when wider than high). On a rounded card it keeps off the
+    corners: it runs along the straight part of the edge, RADIUS in (default the card radius) at each end."""
+    r = (style.card_radius if radius is None else radius) if style is not None else 0
+    x, y, cx, cy = box
+    if r and cx >= cy and cx > 2 * r:
+        box = (x + r, y, cx - 2 * r, cy)
+    elif r and cy > cx and cy > 2 * r:
+        box = (x, y + r, cx, cy - 2 * r)
+    return rect(sid, name, box, fill=fill)
+
+
+def badge(sid, name, box, style, geom="rect", **kw):
+    """A number badge, a circle or a square with a number. A style with pills draws it fully rounded."""
+    if style is not None and style.pills:
+        return rect(sid, name, box, geom="roundRect", av=f'<a:gd name="adj" fmla="val {PILL}"/>', **kw)
+    return rect(sid, name, box, geom=geom, **kw)
+
+
+def tag(sid, name, box, style, **kw):
+    """A tag or a chip: a short label on a small ground. A style with pills draws it fully rounded."""
+    return badge(sid, name, box, style, **kw)
+
+
+def eyebrow_rpr(eyebrow, size):
+    """The run attributes of an eyebrow (style.Eyebrow) at SIZE, in hundredths of a point: its capitals and its
+    letter spacing, which a:rPr takes in hundredths of a point."""
+    if eyebrow is None:
+        return ""
+    spc = round(eyebrow.spacing * size)
+    return (' cap="all"' if eyebrow.caps else "") + (f' spc="{spc}"' if spc else "")

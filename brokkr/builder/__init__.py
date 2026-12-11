@@ -16,11 +16,16 @@ writes one complete package per flavor into DEST/<flavor>/:
 and whatever the spec's extras(dest, flavor) writes (art, a signature). Every file is repeatable: a rebuild gives
 the same bytes. Renders of the kits are a separate step, render_kits(dest, spec).
 
+A package may also bring a style (Spec.style, builder/style.py: rounded cards with a shadow, pills, an eyebrow
+above the titles, a script subtitle) and compositions of its own (Spec.compositions), which join the kit after
+the shared ones. Without them the files are what they always were, byte for byte.
+
 Nothing here names a package, a color or a font: they all come from the Spec.
 """
 import copy
 import importlib.util
 import json
+import re
 import shutil
 import tempfile
 from dataclasses import dataclass, field
@@ -28,9 +33,10 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositions are part of the interface)
-from .master import build_master, layouts, theme_colors
+from .master import EYEBROW_IDX, build_master, layouts, theme_colors
 from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
+from .style import SCRIPT_FLOOR, Eyebrow, Script, Shadow, Style
 from ..package import PackageError, hex_color
 
 THEME_SLOTS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
@@ -42,7 +48,7 @@ DESIGN_ROLES = ("ink", "accent", "accent_soft", "ground", "on_ground", "number_o
 class TypeScale:
     """Sizes in points. Slides: title, body by level (deeper levels take the caption; no level larger than the
     one above it, none below the caption), caption, the display number, the quote and the agenda's numbers. Pages: the doc template's body, headings, title, subtitle and
-    caption."""
+    caption, and its Script subtitle style (only with the page role script, SCRIPT_FLOOR or more)."""
     title: float = 36
     body: dict = field(default_factory=lambda: {1: 20, 2: 18, 3: 16})
     caption: float = 14
@@ -56,6 +62,7 @@ class TypeScale:
     page_title: int = 28
     page_subtitle: int = 14
     page_caption: int = 10
+    page_script: int = 24
 
     @staticmethod
     def hp(pt):
@@ -107,7 +114,10 @@ class Flavor:
              accent1 to accent6, hlink and folHlink
     page     {role: "#hex"} for every role of office.PAGE_ROLES, for the doc and sheet templates, and optionally
              for office.OPTIONAL_PAGE_ROLES: heading (every doc heading level, instead of accent, text and
-             secondary) and title_rule (a rule under the doc title; none without it)
+             secondary), title_rule (a rule under the doc title; none without it), header_band (a band across
+             the top of every doc page, with the mark on it), eyebrow and script (the doc's Eyebrow and Script
+             subtitle styles, each only with its role), table_head (the table's head row and the sheet's Table
+             Head, instead of panel) and table_border (every line of the doc table, instead of rule and rule_soft)
     tokens   the flavor's own tokens.json content (brand.colors and whatever the package keeps there); the
              builder adds name, slide, theme, type_scale and layouts
     roles    for the default design.yaml: token color names (keys of tokens' brand.colors) for DESIGN_ROLES,
@@ -116,6 +126,8 @@ class Flavor:
     palette  {name: "#hex"}: the flavor's named colors, handed to compositions as ctx.palette
     title_slot   the theme slot of the master's title style, which every slide title takes that sits on the
              ground (a title on an accent band or ground stays bg1); default tx1
+    mark     optional: the path of a PNG or JPEG of the package's mark, centered on the doc's header band (needs
+             the page role header_band)
     """
     name: str
     dark: bool
@@ -126,6 +138,7 @@ class Flavor:
     scheme: Optional[str] = None
     palette: dict = field(default_factory=dict)
     title_slot: str = "tx1"
+    mark: Optional[Path] = None
 
 
 @dataclass
@@ -141,6 +154,11 @@ class Spec:
     char_em  optional: design.yaml's sizes.char_em (the em width of every glyph of fixed-width type)
     design   optional design(flavor) -> design.yaml text; default: default_design(spec, flavor)
     extras   optional extras(dest, flavor): writes the package's own files (art, signature) into a flavor
+    style    optional: a Style (builder/style.py), the hooks every composition and the master honor; None draws
+             brokkr's plain shapes
+    compositions   the package's own composition modules, each with compositions(ctx) as a module of
+             brokkr/compositions/ has; their slides join the kit and the library after the shared ones, and a
+             name a shared composition has is refused
     """
     name: str
     title: str
@@ -151,10 +169,13 @@ class Spec:
     char_em: Optional[float] = None
     design: Optional[Callable] = None
     extras: Optional[Callable] = None
+    style: Optional[Style] = None
+    compositions: tuple = ()
 
     def __post_init__(self):
         self.kit = self.kit or self.name
         self.flavors = tuple(self.flavors)
+        self.compositions = tuple(self.compositions)
 
     def flavor(self, name):
         for fl in self.flavors:
@@ -181,6 +202,15 @@ class Spec:
                     raise ValueError(f"{self.name}-{fl.name}: {key} is a color like #RRGGBB, not {value!r}") from None
             if fl.title_slot not in THEME_SLOTS:
                 raise ValueError(f"{self.name}-{fl.name}: the title slot {fl.title_slot!r} is not one of {THEME_SLOTS}")
+            if "script" in fl.page and not self.fonts.display:
+                raise ValueError(f"{self.name}-{fl.name}: the page role script needs the spec's display font, "
+                                 f"fonts.display")
+            if fl.mark is not None:
+                if "header_band" not in fl.page:
+                    raise ValueError(f"{self.name}-{fl.name}: the mark sits on the doc's header band; give the page "
+                                     f"role header_band")
+                if not Path(fl.mark).is_file():
+                    raise ValueError(f"{self.name}-{fl.name}: the mark {fl.mark} is not there")
             if self.design is None:
                 missing = [k for k in DESIGN_ROLES if k not in fl.roles]
                 if missing:
@@ -198,6 +228,17 @@ class Spec:
         if min(sizes) < self.scale.caption:
             raise ValueError(f"{self.name}: the type scale's body sizes {self.scale.body} go below its caption, "
                              f"{self.scale.caption:g}")
+        if any("script" in fl.page for fl in self.flavors) and self.scale.page_script < SCRIPT_FLOOR:
+            raise ValueError(f"{self.name}: the doc's Script subtitle, {self.scale.page_script:g} pt, is below "
+                             f"{SCRIPT_FLOOR} pt")
+        if self.style is not None:
+            problems = self.style.problems(THEME_SLOTS, self.fonts.display)
+            if problems:
+                raise ValueError(f"{self.name}: {problems[0]}")
+        for module in self.compositions:
+            if not callable(getattr(module, "compositions", None)):
+                raise ValueError(f"{self.name}: the composition module {getattr(module, '__name__', module)} has "
+                                 f"no compositions(ctx)")
 
 
 # The layouts section of design.yaml: tied to the master's layout names, so it lives with the master.
@@ -236,6 +277,21 @@ NAMED_LAYOUTS = ("Title, Title Band, Title Accent, Chapter, Chapter Band, Chapte
                  " Quote Accent")
 
 
+# The layout types whose layout carries the eyebrow placeholder when the style has an eyebrow.
+EYEBROW_TYPES = ("title", "chapter", "title-band", "title-accent", "chapter-band", "chapter-accent")
+
+
+def layouts_yaml(spec):
+    """LAYOUTS_YAML for the spec: with an eyebrow in its style, the title and chapter types fill the eyebrow
+    placeholder from their second slot."""
+    if spec.style is None or spec.style.eyebrow is None:
+        return LAYOUTS_YAML
+    out = LAYOUTS_YAML
+    for kind in EYEBROW_TYPES:
+        out = re.sub(rf"(\n    {kind}: \{{name: [^,]+, slots: )\[1\]\}}", rf"\g<1>[1, {EYEBROW_IDX}]}}", out)
+    return out
+
+
 def default_design(spec, flavor):
     """design.yaml from the spec alone: the paths the builder writes, the master's layouts, the flavor's roles,
     the type scale, the code font and the doc and sheet styles the templates hold."""
@@ -251,7 +307,7 @@ def default_design(spec, flavor):
         "  pictograms_index: library/pictograms/index.json\n  kits_dir: [kits]\n  doc_template: doc-template.docx\n"
         "  sheet_template: sheet-template.xltx\n  fonts: fonts\n"
         f"artifact: {{embed_fonts: {'true' if spec.fonts.license is not None else 'false'}}}\n"
-        + LAYOUTS_YAML
+        + layouts_yaml(spec)
         + "roles:\n" + "".join(f"  {k}: {r[k]}\n" for k in DESIGN_ROLES)
         + f"sizes:\n  strip_pt: {s.caption:g}\n  strip_muted_pct: 85\n  display_number_pt: {s.display:g}\n"
         f"  bullet_scale: 1.6\n  cap_height: {spec.fonts.cap_height:g}\n  top_margin: 400000\n" + char_em
@@ -398,5 +454,5 @@ def render_kits(dest, spec, dpi=64):
 
 
 __all__ = ["Spec", "Flavor", "Fonts", "TypeScale", "Ctx", "build", "build_flavor", "render_kits", "default_design",
-           "LAYOUTS_YAML", "THEME_SLOTS", "PAGE_ROLES", "OPTIONAL_PAGE_ROLES", "DESIGN_ROLES", "compositions",
+           "Style", "Shadow", "Eyebrow", "Script", "SCRIPT_FLOOR", "EYEBROW_IDX", "layouts_yaml", "LAYOUTS_YAML", "THEME_SLOTS", "PAGE_ROLES", "OPTIONAL_PAGE_ROLES", "DESIGN_ROLES", "compositions",
            "layouts"]
