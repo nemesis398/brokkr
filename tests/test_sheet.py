@@ -308,6 +308,18 @@ def test_the_converter_runs_in_the_workbooks_language(built, tmp_path):
     assert "<m_nLcid>1033</m_nLcid>" in sheet._x2t_params(wb)
 
 
+@pytest.mark.parametrize("tag, lcid", [("en-GB", "<m_nLcid>1033</m_nLcid>"), ("de-AT", "<m_nLcid>1031</m_nLcid>"),
+                                       ("en", "<m_nLcid>1033</m_nLcid>"), ("fr-FR", None)])
+def test_a_regional_tag_falls_back_to_its_language(built, tag, lcid):
+    wb = openpyxl.load_workbook(built)
+    wb.properties.language = tag
+    params = sheet._x2t_params(wb)
+    if lcid:
+        assert lcid in params
+    else:  # a language brokkr does not know keeps x2t's own default, not the package's
+        assert "m_nLcid" not in params and params == sheet.EVERY_SHEET
+
+
 @needs_builder
 @pytest.mark.parametrize("language, figures", [("de", ["2.000,00", "2.800,00", "50%"]),
                                                ("en", ["2,000.00", "2,800.00", "50%"])])

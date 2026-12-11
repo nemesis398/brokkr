@@ -403,11 +403,21 @@ def check_xlsx(xlsx: Path) -> list:
 EVERY_SHEET = '<m_sJsonParams>{"spreadsheetLayout": {}}</m_sJsonParams>'
 
 
+def _language(tag):
+    """The language code brokkr knows for the workbook language TAG: its own (de-DE), else its language's (en-GB to
+    en), else the package's default for a workbook that names none; None for a language brokkr does not know."""
+    if not tag:
+        return package().get("rules.default_language", None)
+    tags = {t.lower(): code for code, t in LANGUAGES.items()}
+    primary = re.split(r"[-_]", tag.lower())[0]
+    return tags.get(tag.lower()) or (primary if primary in LANGUAGES else None)
+
+
 def _x2t_params(wb):
     """The elements x2t's task needs to print every worksheet of the workbook WB, its figures in the workbook's
-    language (the package's default for a workbook that names none brokkr knows)."""
-    tags = {tag: code for code, tag in LANGUAGES.items()}
-    language = tags.get(wb.properties.language) or package().get("rules.default_language", None)
+    language (see _language). A workbook in a language brokkr does not know (fr-FR) gets no locale, and x2t
+    converts it in its own default."""
+    language = _language(wb.properties.language)
     lcid = f"<m_nLcid>{LCIDS[language]}</m_nLcid>" if language in LCIDS else ""
     return EVERY_SHEET + lcid
 

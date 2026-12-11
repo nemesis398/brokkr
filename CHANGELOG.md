@@ -7,8 +7,10 @@
 - `sheet pdf` and `sheet render` hold every worksheet, not the first only.
 - The figures follow the sheet's language: a figure column's number format names the sheet's locale
   (`[$-407]` for German, `[$-409]` for English) unless the package's format starts with a locale of its
-  own, and the Document Builder converts in the workbook's language. A euro cell of a German sheet shows
-  "1.750,00 €" in LibreOffice and the builder's PDF, as in Excel on a German system.
+  own, and the Document Builder converts in the workbook's language: a regional tag in its language's
+  (en-GB in English), a workbook that names none in the package's default, one in a language brokkr does
+  not know in the converter's own. A euro cell of a German sheet shows "1.750,00 €" in LibreOffice and
+  the builder's PDF, as in Excel on a German system.
 - A figure column without a set width is as wide as its widest figure as its number format shows it
   (decimals, thousands separators, minus, percent and the texts around it), the header and the bold total
   among them, plus 3, held to 10 to 60 characters; a 4-digit euro total no longer prints as "####".
