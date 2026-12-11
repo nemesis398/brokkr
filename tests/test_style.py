@@ -464,6 +464,34 @@ def test_a_title_slide_fills_its_eyebrow_from_the_eyebrow_key_and_checks(paper, 
     assert f'idx="{EYEBROW_IDX}"' not in third  # an eyebrow placeholder left empty is dropped
 
 
+@pytest.mark.parametrize("kind", ["title", "title-band", "title-accent", "chapter", "chapter-band", "chapter-accent"])
+def test_a_two_line_title_under_an_eyebrow_fits_and_clears_the_subtitle(paper, tmp_path, kind):
+    claim = "A title long enough to run onto a second line"
+    src, out = _deck(tmp_path, {"type": kind, "claim": claim, "eyebrow": "Über Größe", "elements": ["What it covers"]})
+    deck.build_pptx(src, out)
+    assert deck.check_pptx(out) == []
+    from pptx import Presentation
+    slide = Presentation(str(out)).slides[0]
+    by = {ph.placeholder_format.idx: ph for ph in slide.placeholders}
+    title = next(ph for ph in slide.placeholders if ph.placeholder_format.type in (1, 3))  # TITLE, CENTER_TITLE
+    eyebrow, sub = by[int(EYEBROW_IDX)], by[1]
+    assert eyebrow.top + eyebrow.height <= title.top and title.top + title.height <= sub.top, kind
+
+
+def test_on_a_band_the_eyebrow_keeps_clear_of_the_band_edge(styled):
+    layouts = _layouts(styled / "paper")
+    for name in ("Title Band", "Chapter Band"):
+        sps = list(layouts[name].iter(f"{P}sp"))
+        band = next(sp for sp in sps if _name(sp) == "Band")
+        eyebrow = next(sp for sp in sps if _ph(sp) is not None and _ph(sp).get("idx") == EYEBROW_IDX)
+        title = next(sp for sp in sps if _ph(sp) is not None and _ph(sp).get("type") in ("title", "ctrTitle"))
+        def top(sp):
+            return int(sp.find(f"{P}spPr/{A}xfrm/{A}off").get("y"))
+        by, ey, ty = top(band), top(eyebrow), top(title)
+        bcy, tcy = _box(band)[1], _box(title)[1]
+        assert ey - by >= 120000 and by + bcy - (ty + tcy) >= 0, name
+
+
 def test_the_eyebrow_is_no_element_and_no_slot(paper, tmp_path):
     src, out = _deck(tmp_path, {"type": "title", "claim": "A", "elements": ["Sub", {"text": "Kicker", "slot": 2}]})
     with pytest.raises(deck.DeckError, match="slot 2"):
@@ -568,6 +596,16 @@ def test_the_doc_header_is_a_band_with_the_mark(styled):
         header = z.read(headers[0]).decode()
         assert f'w:fill="{_hex("paper", "header_band")}"' in header and "<w:drawing>" in header
         assert any(n.startswith("word/media/") for n in z.namelist())
+        document = z.read("word/document.xml").decode()
+    # the shading starts at the page's top edge: no header distance, and no paragraph spacing, which a renderer
+    # leaves unshaded; the band's height comes from borders in its own color, which the shading fills
+    assert 'w:header="0"' in document
+    band = re.search(r"<w:pPr>.*?</w:pPr>", header, re.S).group(0)
+    spacing = re.search(r"<w:spacing [^>]*/>", band).group(0)
+    assert 'w:before="0"' in spacing and 'w:after="0"' in spacing
+    for edge in ("top", "bottom"):
+        border = re.search(rf"<w:{edge} [^>]*/>", band).group(0)
+        assert f'w:color="{_hex("paper", "header_band")}"' in border and int(re.search(r'w:space="(\d+)"', border).group(1)) > 0
 
 
 def test_the_sheet_head_row_takes_the_head_fill(styled):

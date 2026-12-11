@@ -124,16 +124,19 @@ def _script_style(spec, page):
 
 def _header_band(section, page, mark):
     """The header as a band in the header_band role across the whole width of the page, from its top edge,
-    with MARK (a picture file, or None) centered on it."""
+    with MARK (a picture file, or None) centered on it. The paragraph has no spacing, which renderers leave
+    unshaded; its height comes from a top and a bottom border in the band's own color, inside the shading."""
     import docx
     from docx.oxml import parse_xml
     section.header_distance = 0
     header = section.header
     header.is_linked_to_previous = False
     p = header.paragraphs[0]
+    band = _hex(page, "header_band")
+    edges = "".join(f'<w:{e} w:val="single" w:sz="4" w:space="8" w:color="{band}"/>' for e in ("top", "bottom"))
     p._p.insert(0, parse_xml(
-        f'<w:pPr {WNS}><w:spacing w:before="160" w:after="160"/><w:ind w:left="-{MARGIN}" w:right="-{MARGIN}"/>'
-        f'<w:jc w:val="center"/><w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, "header_band")}"/>'
+        f'<w:pPr {WNS}><w:pBdr>{edges}</w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="{band}"/>'
+        f'<w:spacing w:before="0" w:after="0"/><w:ind w:left="-{MARGIN}" w:right="-{MARGIN}"/><w:jc w:val="center"/>'
         f'</w:pPr>'))
     if mark is not None:
         p.add_run().add_picture(str(mark), height=docx.shared.Cm(0.9))

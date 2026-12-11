@@ -28,21 +28,30 @@ def _sizes(spec):
 
 def _one_line(size):
     """The height, EMU, of a placeholder that holds one line at SIZE hundredths of a point."""
-    return int(size * _LINE * 127) + _INSETS
+    return _lines(size, 1)
+
+
+def _lines(size, n):
+    """The height, EMU, of a placeholder that holds N lines at SIZE hundredths of a point."""
+    return int(n * size * _LINE * 127) + _INSETS
 
 
 def _heading(t, sid, kind, box, anchor=None, sizes=(), color=None):
     """A title placeholder. With the style's eyebrow, an eyebrow placeholder (idx EYEBROW_IDX, the caption size,
-    capitals and spacing as the style says) takes the top of BOX and the title the rest, set from its top, so
-    the eyebrow sits right above the title's first line. On an accent band or ground (COLOR bg1) the eyebrow
-    takes the title's color."""
+    capitals and spacing as the style says) sits right above the title's first line, and the title is set from
+    its top. In a box with room for the eyebrow and two title lines (a band's), the two are centered in it as a
+    block; otherwise the eyebrow sits on top of BOX and the title keeps all of it. On an accent band or ground
+    (COLOR bg1) the eyebrow takes the title's color."""
     if t.E is None:
         return ph(sid, "Title", kind, None, box, sizes, color=color, anchor=anchor)
     x, y, cx, cy = box
     h = _one_line(t.C)
-    return (ph(80, "Eyebrow", "body", EYEBROW_IDX, (x, y, cx, h), [t.C], color=color or t.E.slot, plain=True,
-               anchor="b", rpr=eyebrow_rpr(t.E, t.C), ppr='<a:spcBef><a:spcPts val="0"/></a:spcBef>')
-            + ph(sid, "Title", kind, None, (x, y + h, cx, cy - h), sizes, color=color, anchor="t"))
+    room = cy - h - _lines(t.T, 2)
+    top = y + room // 2 if room >= 0 else y - h
+    title = (x, top + h, cx, y + cy - top - h) if room >= 0 else box
+    return (ph(80, "Eyebrow", "body", EYEBROW_IDX, (x, top, cx, h), [t.C], color=color or t.E.slot,
+               plain=True, anchor="b", rpr=eyebrow_rpr(t.E, t.C), ppr='<a:spcBef><a:spcPts val="0"/></a:spcBef>')
+            + ph(sid, "Title", kind, None, title, sizes, color=color, anchor="t"))
 
 
 def _subtitle(t, sid, box, color=None, autofit=False, font=None):
