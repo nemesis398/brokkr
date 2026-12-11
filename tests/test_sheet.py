@@ -156,7 +156,7 @@ def test_the_styles_formats_and_total_label_come_from_the_package(plain, tmp_pat
     out = tmp_path / "out.xlsx"
     sheet.build_xlsx(write(tmp_path, BASE), out)
     ws = openpyxl.load_workbook(out)["Positionen"]
-    assert ws["A6"].number_format == "000" and (ws["D6"].style, ws["D6"].number_format) == ("Normal", "0.0")
+    assert ws["A6"].number_format == "[$-407]000" and (ws["D6"].style, ws["D6"].number_format) == ("Normal", "[$-407]0.0")
     assert ws["A5"].style == "Sheet Info" and ws["B8"].value == "Sum"
 
 
@@ -270,3 +270,51 @@ def test_the_pdf_holds_every_worksheet(built, tmp_path, monkeypatch):
 @needs_builder
 def test_render_gives_the_pages_of_every_worksheet(built, tmp_path):
     assert len(sheet.render(built, tmp_path / "png")) == 2
+
+
+# --- the figures in the sheet's language -----------------------------------------
+
+def _money(plain):
+    return openpyxl.load_workbook(plain.file("sheet_template"))._named_styles["Money"].number_format
+
+
+@pytest.mark.parametrize("language, lcid", [("de", "407"), ("en", "409")])
+def test_each_figure_format_names_the_sheets_language(plain, tmp_path, language, lcid):
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, dict(BASE, language=language)), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == ws["D8"].number_format == f"[$-{lcid}]" + _money(plain)
+    assert (ws["A6"].number_format, ws["E6"].number_format) == (f"[$-{lcid}]0", f"[$-{lcid}]0%")
+    assert ws["B6"].number_format == "General" and ws["C6"].number_format == "YYYY-MM-DD"
+
+
+def test_a_format_that_names_its_own_locale_is_kept(plain, tmp_path, monkeypatch):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["euro"] = {"style": "Money", "format": '#,##0.00 [$€-40C];-#,##0.00 [$€-40C]'}
+    styles["columns"]["int"]["format"] = "[$-809]0"
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == '[$-407]#,##0.00 [$€-40C];-#,##0.00 [$€-40C]' and ws["A6"].number_format == "[$-809]0"
+
+
+def test_the_converter_runs_in_the_workbooks_language(built, tmp_path):
+    assert "<m_nLcid>1031</m_nLcid>" in sheet._x2t_params(openpyxl.load_workbook(built))
+    wb = openpyxl.load_workbook(built)
+    wb.properties.language = None  # a workbook from elsewhere: the package's default language
+    assert "<m_nLcid>1031</m_nLcid>" in sheet._x2t_params(wb)
+    wb.properties.language = "en-US"
+    assert "<m_nLcid>1033</m_nLcid>" in sheet._x2t_params(wb)
+
+
+@needs_builder
+@pytest.mark.parametrize("language, figures", [("de", ["2.000,00", "2.800,00", "50%"]),
+                                               ("en", ["2,000.00", "2,800.00", "50%"])])
+def test_the_pdf_shows_the_figures_in_the_sheets_language(tmp_path, monkeypatch, language, figures):
+    data = copy.deepcopy(dict(BASE, language=language))
+    data["sheets"][0]["columns"][3]["width"] = 16  # room for the money format
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, data), out)
+    text = _pdf_text(out, tmp_path, monkeypatch)
+    assert all(f in text for f in figures), text

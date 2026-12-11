@@ -28,6 +28,11 @@ COLUMN_KEYS = {"name", "type", "width"}
 TYPES = SHEET_COLUMNS  # each takes its cell style and number format from styles.sheet.columns
 NUMERIC = {"int", "number", "euro", "percent"}
 BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
+# A sheet's language as a Windows locale id. The figures need it twice: LibreOffice reads the separators from
+# the locale a number format names ([$-407]...), and x2t from the locale its task names (m_nLcid), ignoring the
+# format's; Excel takes them from the system either way. The workbook's language property moves neither.
+LCIDS = {"de": 0x0407, "en": 0x0409}
+NAMED_LOCALE = re.compile(r"\[\$-[0-9A-Fa-f]+\]")
 
 
 class SheetError(ValueError):
@@ -187,7 +192,12 @@ def _fit_to_width(ws, paper):
     ws.page_setup.orientation, ws.page_setup.paperSize = paper
 
 
-def _fill_sheet(ws, s, ground=None, paper=(None, None)):
+def _in_language(fmt, language):
+    """The number format FMT in the locale of LANGUAGE, unless it names a locale of its own at its start."""
+    return fmt if NAMED_LOCALE.match(fmt) else f"[$-{LCIDS[language]:X}]{fmt}"
+
+
+def _fill_sheet(ws, s, ground=None, paper=(None, None), language="de"):
     from openpyxl.utils import get_column_letter as L
     _fit_to_width(ws, paper)
     row = 1
@@ -208,6 +218,8 @@ def _fill_sheet(ws, s, ground=None, paper=(None, None)):
             cell.style = style
             if fmt:
                 cell.number_format = fmt
+            if cols[i - 1]["type"] in NUMERIC:
+                cell.number_format = _in_language(cell.number_format, language)
     first, last = head + 1, head + len(s["rows"])
     if s["total"] and s["rows"]:
         tr = last + 1
@@ -244,7 +256,7 @@ def build_xlsx(sheet: Path, out: Path) -> None:
         wb.remove(ws)
     wb.defined_names.clear()
     for s in data["sheets"]:
-        _fill_sheet(wb.create_sheet(s["name"]), s, ground, paper)
+        _fill_sheet(wb.create_sheet(s["name"]), s, ground, paper, data["language"])
     wb.properties.title = data["title"]
     wb.properties.language = LANGUAGES[data["language"]]
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -314,8 +326,12 @@ EVERY_SHEET = '<m_sJsonParams>{"spreadsheetLayout": {}}</m_sJsonParams>'
 
 
 def _x2t_params(wb):
-    """The elements x2t's task needs to print every worksheet of the workbook WB."""
-    return EVERY_SHEET
+    """The elements x2t's task needs to print every worksheet of the workbook WB, its figures in the workbook's
+    language (the package's default for a workbook that names none brokkr knows)."""
+    tags = {tag: code for code, tag in LANGUAGES.items()}
+    language = tags.get(wb.properties.language) or package().get("rules.default_language", None)
+    lcid = f"<m_nLcid>{LCIDS[language]}</m_nLcid>" if language in LCIDS else ""
+    return EVERY_SHEET + lcid
 
 
 def render(xlsx: Path, out_dir: Path, dpi: int = 80) -> list:
