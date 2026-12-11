@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.1 - 2026-12-11
+
+- `Flavor.logo` takes a `Logo` (an image for light grounds, one for accent or dark grounds, a width in
+  EMU). The master and every layout carry it top right inside the margin, in the image of the ground
+  under it, and every text placeholder that would run under it ends left of it. A logo that reaches
+  below the title rule or the top of a band on any layout, or that leaves a text placeholder it cuts
+  less than half its width, is refused, naming the layout and the limit. Both images are read: one that is
+  no image, or two more than 1 % apart in aspect, is refused.
+- `Spec.layouts`: a package's own layouts (`Layout`: a name, the flavor's ground or the accent, which
+  furniture, the footer and number color as a theme slot or palette color) follow brokkr's in the master
+  and in `design.yaml`'s `layouts.types`, with no slots. This replaces wrapping `master.layouts`.
+- On the accent the logo's image follows the text written there (`bg1`): `on_dark` in a light flavor,
+  `on_light` in a dark one.
+- `ctx.logo(on="accent")` draws the logo in the master's spot, for a kit drawing that covers the slide;
+  `on="light"` and `on="dark"` pick the image for a photo.
+- `deck build` draws the logo, in its `on_dark` image, on top of a slide's picture that reaches the
+  logo's spot (Image Right, Image Full).
+- `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded, which
+  the builder marks; never a card or a panel rounded as far).
+- Without a logo and layouts of its own, a package builds byte for byte as with 0.5.0.
+
 ## 0.5.0 - 2026-12-11
 
 - A package's own look, all optional: `Spec.style` takes a `Style` (`brokkr/builder/style.py`) with

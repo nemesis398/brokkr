@@ -8,6 +8,10 @@ roles. FONTS, DejaVu's truetype folder, is optional: without it fonts/ stays emp
 spec(styled=True) switches on every style hook (STYLE: rounded cards and panels with a shadow and a border,
 pills, an eyebrow, a script subtitle), the optional page roles of the doc and sheet templates (STYLED_PAGE), a
 mark on the doc's header band when MARK names a PNG, and the package's own composition in own.py.
+
+spec(styled=True, logo=LOGO) adds a builder.Logo to both flavors, the package's own layout Cover (LAYOUTS: an
+accent ground, a slide number in a palette color and no footer) and own.py's cover, a drawing over the whole
+slide that draws the logo itself.
 """
 import importlib.util
 from pathlib import Path
@@ -44,11 +48,13 @@ STYLE = builder.Style(card_radius=170000, panel_radius=208000,
 # in no theme slot: kicker, which only the styled fixture has, and rule_soft.
 STYLED_PAGE = {"header_band": "accent1", "eyebrow": "kicker", "script": "accent1", "table_head": "bg2",
                "table_border": "rule_soft"}
+# The fixture's own layout: an accent ground, only the slide number, in the palette color ground.
+LAYOUTS = (builder.Layout(name="Cover", ground="accent", furniture=("number",), color="ground"),)
 ROLES = {"ink": "text", "accent": "accent", "accent_soft": "accent2", "ground": "ground", "on_ground": "text",
          "number_on_light": "accent1", "number_on_dark": "accent1", "panel": "panel", "muted": "muted"}
 
 
-def _flavor(name, c, styled=False, mark=None):
+def _flavor(name, c, styled=False, mark=None, logo=None):
     t = c["theme"]
     page = {"ground": t["bg1"], "text": t["tx1"], "accent": t["accent1"], "muted": t["tx2"],
             "secondary": c["secondary"], "panel": t["bg2"], "rule": c["rule"], "rule_soft": c["rule_soft"]}
@@ -59,7 +65,7 @@ def _flavor(name, c, styled=False, mark=None):
              "rule": c["rule"], "rule_soft": c["rule_soft"]} | ({"kicker": c["kicker"]} if styled else {})
     tokens = {"brand": {"name": "Serif fixture", "colors": {k: {"hex": v} for k, v in named.items()}}}
     return builder.Flavor(name=name, dark=c["dark"], theme=dict(t), page=page, tokens=tokens, roles=dict(ROLES),
-                          palette=named, mark=mark if styled else None)
+                          palette=named, mark=mark if styled else None, logo=logo)
 
 
 def own_compositions():
@@ -71,15 +77,16 @@ def own_compositions():
     return module
 
 
-def spec(fonts=None, styled=False, mark=None):
+def spec(fonts=None, styled=False, mark=None, logo=None):
     files = tuple(Path(fonts) / f for f in FONT_FILES) if fonts else ()
     return builder.Spec(name="serif", title="Serif",
                         fonts=builder.Fonts(heading=FONT, body=FONT, display=DISPLAY, files=files,
                                             cap_height=CAP_HEIGHT),
-                        flavors=[_flavor(n, c, styled, mark) for n, c in COLORS.items()],
-                        style=STYLE if styled else None, compositions=(own_compositions(),) if styled else ())
+                        flavors=[_flavor(n, c, styled, mark, logo) for n, c in COLORS.items()],
+                        style=STYLE if styled else None, compositions=(own_compositions(),) if styled else (),
+                        layouts=LAYOUTS if logo is not None else ())
 
 
-def build(dest, fonts=None, styled=False, mark=None):
+def build(dest, fonts=None, styled=False, mark=None, logo=None):
     """Write paper/ and ink/ into DEST; returns DEST."""
-    return builder.build(spec(fonts, styled, mark), dest)
+    return builder.build(spec(fonts, styled, mark, logo), dest)

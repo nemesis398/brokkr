@@ -249,6 +249,38 @@ writes what it always wrote, byte for byte. The classes are in `brokkr/builder/s
   at `TypeScale.page_script` points, 24 or more, in the display font), `table_head` (the table's
   head row, and the sheet's `Table Head`) and `table_border` (every line of the doc table). Each is
   a hex color or the name of a palette color, and each is off unless the flavor's `page` names it.
+- `Flavor.logo` takes a `Logo(on_light, on_dark, width)`: a PNG or JPEG of the logo for a light
+  ground, the same logo for a dark ground, and its width in EMU; its height follows from the
+  image. The master and every layout carry it top right inside the margin, its top level with the
+  title's, in the image of the ground under it: every layout of a dark flavor takes `on_dark`. On
+  the accent (the accent layouts and Quote Band) the image follows the text written there, `bg1`:
+  a light flavor's accent layouts take `on_dark`, a dark flavor's take `on_light`. Every text placeholder that would run under
+  it ends 200000 EMU left of it, so a title never runs under the logo. A logo that reaches below the
+  title rule or the top of a band on any layout (Title Band's starts 1300000 EMU from the top), that
+  leaves a text placeholder it cuts less than half its width, or that is wider than half the width
+  between the margins less that gap, is refused, naming the layout and the limit. Both images
+  are read: one that is no PNG or JPEG, or two whose aspects are more than 1 % apart, is refused.
+- `Spec.layouts` takes the package's own layouts, a `Layout(name, ground="ground",
+  furniture=("footer", "number"), color=None, type=None)` each. `ground` is `ground` (the flavor's
+  own) or `accent` (accent1 over the whole slide), which also picks the logo's image; `furniture`
+  names which of footer and slide number it carries; `color` is theirs, a theme slot or a palette
+  color, by default the master's on the ground and `bg1` on the accent. Each joins the master after
+  brokkr's 24 and `design.yaml`'s `layouts.types` under `type` (by default the name in lower case,
+  its words joined by `-`) with `slots: []`, so a slide on it carries no claim and a kit
+  composition of the package's own draws on it. A name or type of brokkr's own is refused.
+- A kit drawing that covers the slide (a picture over the whole of it) covers the layout's logo
+  too, so it draws the logo itself: `ctx.logo(on="accent")` gives the logo as a picture in the
+  master's spot, in the image of `on` (`ground` or `accent` as on a layout, or `light` or `dark`
+  for a photo, which names the image outright), and nothing when the flavor has none.
+  Add it after the picture, through `ctx.add`, which relates its image to the slide.
+- A deck's picture that reaches the logo's spot (the picture placeholders of Image Right and Image
+  Full cover the top right) would hide the layout's logo, so `deck build` draws the logo again on top
+  of it, in the master's spot and in the image for a dark ground (`on_dark`). Without a logo nothing
+  changes.
+- `deck check` refuses a text that wraps in its pill: a tag, chip or badge drawn fully rounded
+  holds each paragraph on one line, measured against the pill's straight part. The builder marks
+  the badges, tags and chips it draws as pills, and only those are measured: a card or a panel
+  rounded as far is no pill.
 
 A deck fills the eyebrow placeholder with one line on the slide, as it gives a source line:
 

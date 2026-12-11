@@ -4,7 +4,7 @@ A card, a step and a rule hold a text and its detail in one shape (a first parag
 caption size), so a kit slide takes at most seven elements of text.
 """
 from . import shapes
-from .master import EYEBROW_IDX
+from .master import EYEBROW_IDX, LOGO_ONS, logo_box, logo_key
 from .style import SCRIPT_FLOOR, THEME_SLOTS
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
@@ -19,6 +19,7 @@ class Ids:
         return self.n
 
 
+LOGO_REF = "brokkr-logo-"  # ctx.logo's stand-in for the relationship of its image, which ctx.add makes
 NOTE = "Sample note: the kit's own remark, never part of a deck"
 SPACED = '<a:spcAft><a:spcPts val="400"/></a:spcAft>'
 
@@ -56,6 +57,11 @@ class Ctx:
                      (slot overrides it); a ValueError below the floor or without fonts.display
     Each of these draws exactly what rect() draws when the spec has no style, so a composition uses them for
     every card, panel, badge and tag and stays the same without one.
+    logo(on="ground")    the flavor's logo as a picture named Logo in the master's spot, for a drawing that covers
+                     the layout's (a picture over the whole slide); on is the ground under it, which picks the
+                     image: "ground" or "accent" as on a layout (on the accent the image follows the text
+                     there), or "light" or "dark" for a photo; "" when the flavor has no logo. ctx.add relates
+                     its image to the slide
     note()           the kit's own note shape, named Note 1, which never comes along to a deck
     add(slide, xml)  append shape XML (one or several shapes) to the slide
     content_box()    (x, y, cx, cy) of the content placeholder: the area under the title rule
@@ -75,6 +81,7 @@ class Ctx:
         self.rect, self.text, self.group = rect, text, group
         self.style = spec.style.resolved(fl.palette, THEME_SLOTS) if spec.style is not None else None
         self.EYEBROW_IDX = EYEBROW_IDX if self.style is not None and self.style.eyebrow is not None else None
+        self._logo = fl.logo
 
     def card(self, sid, name, box, fill="bg2", **kw):
         return shapes.card(sid, name, box, self.style, fill=fill, **kw)
@@ -106,6 +113,14 @@ class Ctx:
         color = slot or (script.slot if script is not None and script.slot else "tx1")
         return text(sid, name, box, [(words, size, False, color)], algn=algn, font=self.fonts.display)
 
+    def logo(self, on="ground"):
+        if on not in LOGO_ONS:
+            raise ValueError(f"ctx.logo: on={on!r} is no ground of {LOGO_ONS}")
+        if self._logo is None:
+            return ""
+        which = logo_key(self.dark, on)
+        return shapes.picture(self.ids(), "Logo", logo_box(self._logo), LOGO_REF + which)
+
     def note(self):
         return text(self.ids(), "Note 1", (M, 5900000, 8000000, 340000), [(NOTE, self.CAPTION_PT, False, "tx2")])
 
@@ -114,6 +129,11 @@ class Ctx:
 
     def add(self, slide, xml):
         from pptx.oxml import parse_xml
+        for which in ("on_light", "on_dark"):  # ctx.logo's image, related to this slide
+            ref = f'r:embed="{LOGO_REF}{which}"'
+            if ref in xml:
+                rid = slide.part.get_or_add_image_part(str(getattr(self._logo, which)))[1]
+                xml = xml.replace(ref, f'r:embed="{rid}"')
         tree = slide.shapes._spTree
         for el in parse_xml(f"<p:spTree {NS}>{xml}</p:spTree>"):
             tree.append(el)

@@ -3,17 +3,156 @@
 A layout names colors by their place in the theme (bg1 is the ground, tx1 the text, bg2 a panel, tx2 the muted
 text, accent1 the accent); each flavor's theme fills those places, and its color map decides whether bg1 is the
 dark or the light slot. Sizes come from the spec's type scale.
+
+A package may add layouts of its own (Spec.layouts, a Layout each), which follow brokkr's, and a logo
+(Flavor.logo), which the master and every layout carry top right inside the margin, in the image of the ground
+it sits on; every text placeholder that would run under it ends LOGO_GAP left of it.
 """
 import re
+from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import Optional
 
-from .shapes import BOLD, CW, H, M, NS, W, _fill, _xfrm, content_box, eyebrow_rpr, ph, rect
+from .shapes import BOLD, CW, H, M, NS, W, _fill, _xfrm, content_box, eyebrow_rpr, ph, picture, rect
 from .stable import save
 
 _IMG_W, _GAP = 5300000, 600000  # the width of a picture beside text, and of a half-width column
 EYEBROW_IDX = 16  # the eyebrow placeholder of the title and chapter layouts, when the style has an eyebrow
 _INSETS = 91440  # a text box's top and bottom insets together
 _LINE = 1.3  # a line's height over its type size, with room to spare, for a one-line placeholder's height
+
+LOGO_TOP = 380000  # the logo's top edge: the title's
+LOGO_GAP = 200000  # the room between the logo and a text box left of it
+LOGO_FLOOR = 1640000  # the title rule: the logo ends above it
+LOGO_ID = 95  # the logo's shape id on the master and on a layout
+GROUNDS = ("ground", "accent")  # what a layout's logo sits on: the flavor's ground (bg1) or the accent
+LOGO_ONS = GROUNDS + ("light", "dark")  # what ctx.logo's logo sits on: a layout's ground, or a light or dark photo
+ACCENT_LOGO = ("Title Accent", "Chapter Accent", "Quote Accent", "Quote Band")  # brokkr's layouts whose logo sits on the accent
+FURNITURE_KINDS = ("footer", "number")
+LAYOUT_NAME = re.compile(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*")
+LAYOUT_TYPE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+@dataclass(frozen=True)
+class Layout:
+    """A layout of the package's own (Spec.layouts): it joins the master after brokkr's and design.yaml's
+    layouts.types, and holds no placeholder but its furniture, so a kit drawing (a hero, a cover) sits on it.
+
+    name       the layout's name, words of letters and digits; none of brokkr's own
+    ground     "ground", the flavor's ground (bg1), or "accent", accent1 over the whole slide; the logo takes
+               the image of that ground
+    furniture  which of "footer" and "number" (the slide number) it carries, in their usual places
+    color      the footer's and the number's color: a theme slot or a color of the flavor's palette; None keeps
+               the master's (tx2) on the ground and takes bg1 on the accent
+    type       the slide type design.yaml registers it under (slots []); default the name in lower case, its
+               words joined by "-"
+    """
+    name: str
+    ground: str = "ground"
+    furniture: tuple = FURNITURE_KINDS
+    color: Optional[str] = None
+    type: Optional[str] = None
+
+    @property
+    def kind(self):
+        return self.type if self.type is not None else "-".join(str(self.name).lower().split())
+
+    def shapes(self):
+        return rect(2, "Ground", (0, 0, W, H), fill="accent1") if self.ground == "accent" else ""
+
+    def furniture_args(self):
+        """The keywords of _furniture for this layout."""
+        args = {k: False for k in FURNITURE_KINDS if k not in self.furniture}
+        color = self.color or ("bg1" if self.ground == "accent" else None)
+        return args | ({"color": color} if color else {})
+
+
+def logo_box(logo):
+    """(x, y, cx, cy) of the logo (a Flavor's Logo): LOGO_TOP from the top, its right edge on the right margin,
+    LOGO.width wide and as high as its image's aspect gives."""
+    from pptx.parts.image import Image
+    px, py = Image.from_file(str(logo.on_light)).size
+    cy = round(logo.width * py / px)
+    return (W - M - logo.width, LOGO_TOP, logo.width, cy)
+
+
+def logo_key(dark, on="ground"):
+    """Which of a Logo's images sits on a ground (one of LOGO_ONS). On "ground", the flavor's, DARK says which. On
+    "accent" it follows the text the layouts write there, bg1, the flavor's ground: a light ground's text is light
+    on the accent and takes on_dark, a dark ground's is dark and takes on_light. "light" and "dark" name the
+    ground outright (a photo)."""
+    if on == "accent":
+        dark = not dark
+    elif on in ("light", "dark"):
+        dark = on == "dark"
+    return "on_dark" if dark else "on_light"
+
+
+def logo_image(logo, dark, on="ground"):
+    """The path of the logo's image for a ground (logo_key)."""
+    return getattr(logo, logo_key(dark, on))
+
+
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _box_of(sp):
+    """(x, y, cx, cy) of a shape element, or None without a box of its own."""
+    xfrm = sp.find(f"{_P}spPr/{_A}xfrm")
+    if xfrm is None:
+        return None
+    off, ext = xfrm.find(f"{_A}off"), xfrm.find(f"{_A}ext")
+    return int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy"))
+
+
+def _logo_cuts(root, box):
+    """(shape, its width, the width it keeps) for every text placeholder under ROOT that would run under the
+    logo at BOX, which ends LOGO_GAP left of it."""
+    lx, ly, lcx, lcy = box
+    for sp in root.iter(f"{_P}sp"):
+        kind = sp.find(f"{_P}nvSpPr/{_P}nvPr/{_P}ph")
+        b = _box_of(sp)
+        if kind is None or kind.get("type") in ("pic", "ftr", "sldNum", "dt") or b is None:
+            continue
+        x, y, cx, cy = b
+        if x < lx and lx - LOGO_GAP < x + cx and y < ly + lcy and ly < y + cy:
+            yield sp, cx, lx - LOGO_GAP - x
+
+
+def clear_of_logo(root, box):
+    """End every text placeholder under ROOT (a layout's or the master's element) that would run under the logo
+    at BOX LOGO_GAP left of it."""
+    for sp, _, keep in list(_logo_cuts(root, box)):
+        sp.find(f"{_P}spPr/{_A}xfrm/{_A}ext").set("cx", str(keep))
+
+
+def logo_problem(spec, box):
+    """What the logo at BOX breaks on the master or a layout (all_layouts), in words naming it and the limit, or
+    None: a drawn shape under it that starts below its top (a band) ends it, and a text placeholder it cuts
+    keeps at least half its width."""
+    from pptx.oxml import parse_xml
+    lx, ly, lcx, lcy = box
+    owners = [("the master", f"<p:spTree {NS}>{_master_shapes(_sizes(spec))}</p:spTree>")]
+    owners += [(f"the layout {name!r}", layout_xml(spec, name, shapes(), furniture))
+               for name, shapes, furniture, _ in all_layouts(spec)]
+    for where, xml in owners:
+        root = parse_xml(xml.encode())
+        for sp in root.iter(f"{_P}sp"):
+            b = _box_of(sp)
+            if sp.find(f"{_P}nvSpPr/{_P}nvPr/{_P}ph") is not None or b is None:
+                continue
+            x, y, cx, _ = b
+            if x < lx + lcx and lx < x + cx and ly < y < ly + lcy:
+                name = sp.find(f"{_P}nvSpPr/{_P}cNvPr").get("name")
+                return (f"reaches below the top of the {name!r} on {where}, {y} EMU from the top, where the logo "
+                        f"has to end")
+        for sp, cx, keep in _logo_cuts(root, box):
+            if 2 * keep < cx:
+                name = sp.find(f"{_P}nvSpPr/{_P}cNvPr").get("name")
+                return (f"leaves the {name!r} placeholder of {where} {keep} EMU of its {cx}, less than the half "
+                        f"it keeps at least")
+    return None
 
 
 def _sizes(spec):
@@ -65,12 +204,13 @@ def _subtitle(t, sid, box, color=None, autofit=False, font=None):
               color=color or t.S.slot, plain=True, autofit=autofit, font=t.D)
 
 
-def _furniture(t, left=M, right=W - M, n=90, color=None):
-    """The footer, left, and the slide number, right, between `left` and `right`; `color` is for a ground."""
-    return (ph(n, "Footer", "ftr", 11, (left, 6380000, right - left - 1300000, 340000), [t.C], color=color,
-               algn="l")
-            + ph(n + 1, "Slide Number", "sldNum", 12, (right - 1200000, 6380000, 1200000, 340000), [t.C],
-                 color=color, algn="r"))
+def _furniture(t, left=M, right=W - M, n=90, color=None, footer=True, number=True):
+    """The footer, left, and the slide number, right, between `left` and `right`; `color` is for a ground;
+    `footer` and `number` False leave either out."""
+    return ((ph(n, "Footer", "ftr", 11, (left, 6380000, right - left - 1300000, 340000), [t.C], color=color,
+                algn="l") if footer else "")
+            + (ph(n + 1, "Slide Number", "sldNum", 12, (right - 1200000, 6380000, 1200000, 340000), [t.C],
+                  color=color, algn="r") if number else ""))
 
 
 def _title(t, n=2, x=M, cx=CW, color=None):
@@ -190,13 +330,25 @@ FURNITURE = {"Content Left Panel": dict(left=4500000), "Content Right Panel": di
              "Title Accent": ON_ACCENT, "Chapter Accent": ON_ACCENT, "Quote Accent": ON_ACCENT}
 
 
-def layout_xml(spec, name, shapes):
+def layout_xml(spec, name, shapes, furniture=None, logo=""):
+    """A layout's XML: its shapes, LOGO (a picture's XML, which hides the master's shapes, the master's logo)
+    and its furniture, FURNITURE's for the name unless given."""
     t = _sizes(spec)
-    return (f'<p:sldLayout {NS} preserve="1"><p:cSld name="{name}"><p:spTree><p:nvGrpSpPr>'
-            f'<p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>'
+    furniture = FURNITURE.get(name, {}) if furniture is None else furniture
+    hide = ' showMasterSp="0"' if logo else ""
+    return (f'<p:sldLayout {NS}{hide} preserve="1"><p:cSld name="{name}"><p:spTree>'
+            f'<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>'
             f'<a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/>'
-            f'</a:xfrm></p:grpSpPr>{shapes}{_furniture(t, **FURNITURE.get(name, {}))}</p:spTree></p:cSld>'
+            f'</a:xfrm></p:grpSpPr>{shapes}{logo}{_furniture(t, **furniture)}</p:spTree></p:cSld>'
             f'<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>')
+
+
+def all_layouts(spec):
+    """[(name, shapes(), furniture keywords, the logo's ground)]: brokkr's layouts (layouts(spec)), then the
+    spec's own."""
+    made = [(name, shapes, FURNITURE.get(name, {}), "accent" if name in ACCENT_LOGO else "ground")
+            for name, shapes in layouts(spec)]
+    return made + [(own.name, own.shapes, own.furniture_args(), own.ground) for own in spec.layouts]
 
 
 _FONT_REF = '<a:latin typeface="+mn-lt"/><a:ea typeface="+mn-ea"/><a:cs typeface="+mn-cs"/>'
@@ -298,19 +450,40 @@ def build_master(dest, spec, flavor):
         tree.remove(sp)
     for el in parse_xml(f"<p:spTree {NS}>{_master_shapes(_sizes(spec))}</p:spTree>"):
         tree.append(el)
+    logo = flavor.logo
+    box = logo_box(logo) if logo is not None else None
+
+    def logo_xml(part, on):
+        """The logo's picture on PART for ON, its image related to the part; "" without a logo."""
+        if logo is None:
+            return ""
+        rid = part.get_or_add_image_part(str(logo_image(logo, flavor.dark, on)))[1]
+        return picture(LOGO_ID, "Logo", box, rid, user_drawn=True)
+
+    if logo is not None:
+        tree.append(parse_xml(f"<p:spTree {NS}>{logo_xml(master.part, 'ground')}</p:spTree>")[0])
+        clear_of_logo(root, box)
     root.replace(root.find(f"{P}txStyles"), parse_xml(_tx_styles(spec, flavor)))
     ids = root.find(f"{P}sldLayoutIdLst")
     rids = [e.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id") for e in ids]
-    made = layouts(spec)
+    made = all_layouts(spec)
     assert len(rids) <= len(made)  # the stock template's layouts are reused, the rest are made
-    for rid, (name, shapes) in zip(rids, made):
-        part = master.part.related_part(rid)
-        part._element = parse_xml(layout_xml(spec, name, shapes()).encode())
+
+    def fill(part, name, shapes, furniture, on):
+        el = parse_xml(layout_xml(spec, name, shapes(), furniture, logo_xml(part, on)).encode())
+        if logo is not None:
+            clear_of_logo(el, box)
+        part._element = el
+
+    for rid, (name, shapes, furniture, on) in zip(rids, made):
+        fill(master.part.related_part(rid), name, shapes, furniture, on)
     next_id = max(int(e.get("id")) for e in ids) + 1
-    for n, (name, shapes) in enumerate(made[len(rids):], len(rids) + 1):
+    for n, (name, shapes, furniture, on) in enumerate(made[len(rids):], len(rids) + 1):
         part = SlideLayoutPart.load(PackURI(f"/ppt/slideLayouts/slideLayout{n}.xml"), CT.PML_SLIDE_LAYOUT,
-                                    prs.part.package, layout_xml(spec, name, shapes()).encode())
+                                    prs.part.package, layout_xml(spec, name, shapes(), furniture).encode())
         part.relate_to(master.part, RT.SLIDE_MASTER)
+        if logo is not None:
+            fill(part, name, shapes, furniture, on)
         entry = parse_xml(f'<p:sldLayoutId {NS} id="{next_id}" r:id="{master.part.relate_to(part, RT.SLIDE_LAYOUT)}"/>')
         ids.append(entry)
         next_id += 1

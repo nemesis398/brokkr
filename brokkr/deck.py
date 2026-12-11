@@ -456,6 +456,40 @@ def _fill_picture(slide, picture, where):
     return idx
 
 
+def _logo_pic(owner):
+    """The logo picture (Flavor.logo) a master or a layout OWNER carries, an element, or None."""
+    from .builder.master import LOGO_ID
+    return next((pic for pic in owner.shapes._spTree.iter(f"{P}pic")
+                 if pic.find(f"{P}nvPicPr/{P}cNvPr").get("id") == str(LOGO_ID)
+                 and pic.find(f"{P}nvPicPr/{P}cNvPr").get("name") == "Logo"), None)
+
+
+def _logo_over_picture(slide, idx):
+    """When the slide's layout carries the package's logo and the picture in placeholder IDX reaches its spot,
+    draw the logo again on top of it, in the image for a dark ground, as ctx.logo(on="dark") does. That image
+    is the master's in a dark flavor and an accent layout's in a light one (builder.master.logo_key)."""
+    from .builder.master import ACCENT_LOGO, logo_key
+    from .builder.shapes import NS, picture
+    from pptx.oxml import parse_xml
+    layout = slide.slide_layout
+    mark = _logo_pic(layout)
+    ph = slide.placeholders[idx]
+    if mark is None or not _overlap((ph.left, ph.top, ph.width, ph.height), _box(mark)):
+        return
+    master = layout.slide_master
+    dark = master._element.find(f"{P}clrMap").get("bg1") == "dk1"
+    owners = [(master, "ground")] + [(lay, "accent") for lay in master.slide_layouts if lay.name in ACCENT_LOGO]
+    found = next(((owner, pic) for owner, on in owners if logo_key(dark, on) == "on_dark"
+                  for pic in [_logo_pic(owner)] if pic is not None), None)
+    if found is None:
+        return
+    owner, pic = found
+    blob = owner.part.related_part(pic.find(f"{P}blipFill/{A}blip").get(f"{R}embed")).blob
+    rid = slide.part.get_or_add_image_part(io.BytesIO(blob))[1]
+    xml = picture(slide.shapes._next_shape_id, "Logo", _box(mark), rid)
+    slide.shapes._spTree.append(parse_xml(f"<p:spTree {NS}>{xml}</p:spTree>")[0])
+
+
 def validate(data):
     """Check a parsed deck.yaml and return it normalized; raise DeckError otherwise."""
     if not isinstance(data, dict):
@@ -683,7 +717,9 @@ def _fill(prs, s, layout, number, deck):
     if s["chart"]:
         _fill_chart(slide, s["chart"], where)
     if s["picture"]:
-        used.add(_fill_picture(slide, s["picture"], where))
+        idx = _fill_picture(slide, s["picture"], where)
+        _logo_over_picture(slide, idx)
+        used.add(idx)
 
     if s["source"]:
         source = _source_idx()
@@ -1948,6 +1984,44 @@ def _text_height(body, width, nowrap):
     return total
 
 
+PILL_ADJ = 50000  # a roundRect's adjust value at which its ends are half circles: a pill
+ROUND_TEXT = 1 - math.cos(math.pi / 4)  # the share of a rounded corner's radius its text keeps off the edge
+
+
+def _is_pill(sp):
+    """True when the shape is a badge, tag or chip the builder drew as a pill (builder.shapes.PILL_URI): a fully
+    rounded rectangle wider than high. A square one is a disc (a number badge), which the kit box check measures
+    like any other; a card or a panel rounded as far is no pill."""
+    from .builder.shapes import PILL_URI
+    lst = _cnvpr(sp).find(f"{A}extLst")
+    if lst is None or not any(e.get("uri") == PILL_URI for e in lst.findall(f"{A}ext")):
+        return False
+    geom = sp.find(f"{P}spPr/{A}prstGeom")
+    box = _box(sp)
+    if geom is None or geom.get("prst") != "roundRect" or box is None or box[2] <= box[3]:
+        return False
+    gd = geom.find(f"{A}avLst/{A}gd")
+    val = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
+    return val is not None and int(val.group(1)) >= PILL_ADJ
+
+
+def pill_text_fits_width(text, size_pt, cx, cy, insets=2 * 91440):
+    """True when TEXT at SIZE_PT stays on one line in a pill CX by CY EMU: the text of a fully rounded rectangle
+    keeps ROUND_TEXT of its ends' radius (half the shorter side) off each end, and INSETS besides."""
+    width = cx - 2 * ROUND_TEXT * min(cx, cy) / 2 - insets
+    return width > 0 and _lines(text, size_pt, width / EMU_PER_PT) == 1
+
+
+def pill_wraps(shape):
+    """True when a paragraph of the pill SHAPE would break onto a second line."""
+    sp = shape._element
+    bp = sp.find(f"{P}txBody/{A}bodyPr")
+    insets = sum(int(bp.get(k, 91440)) if bp is not None else 91440 for k in ("lIns", "rIns"))
+    return any(_text(p).strip() and not pill_text_fits_width(_text(p), (_para_size(p) or 1800) / 100, shape.width,
+                                                             shape.height, insets)
+               for p in sp.findall(f"{P}txBody/{A}p"))
+
+
 def kit_text_fits(shape, original=None):
     """True when a drawn text box holds its text at its own sizes (5% slack).
 
@@ -2384,6 +2458,9 @@ def check_pptx(pptx: Path) -> list:
                     if _text(shape._element).strip() != _text(original).strip() and not kit_text_fits(shape, original):
                         problems.append(f"{where}: the text in {shape.name!r} does not fit its kit box at the "
                                         f"kit's size; shorten it")
+            if (not shape.is_placeholder and text and getattr(shape, "has_text_frame", False)
+                    and _is_pill(shape._element) and pill_wraps(shape)):
+                problems.append(f"{where}: the text in {shape.name!r} wraps in its pill; shorten it")
             for body in bodies:
                 problems += _body_problems(where, shape, body, least)
             if shape.is_placeholder and shape.has_text_frame and text and not text_fits(shape):
