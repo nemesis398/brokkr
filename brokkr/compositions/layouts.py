@@ -10,6 +10,9 @@ def _bare(slide, ctx):
 
 def compositions(ctx):
     out = []
+    # With an eyebrow in the package's style, the title and chapter layouts carry its placeholder: the kit shows it.
+    style = getattr(ctx, "style", None)
+    eyebrow = {16: "[Eyebrow]"} if style is not None and style.eyebrow is not None else {}
 
     def add(name, title, tag, layout, kind, variant, heading, placeholders, count=0):
         out.append(dict(name=name, title=title, tags=[tag], layout=layout, kind=kind, variant=variant, count=count,
@@ -18,12 +21,12 @@ def compositions(ctx):
     for v, (suffix, label, layout) in enumerate((("plain", "plain", "Title"), ("band", "on an accent band", "Title Band"),
                                                  ("accent", "on a full accent ground", "Title Accent")), 1):
         add(f"title-{suffix}", f"Title slide, {label}", "title", layout, "title", v, "A sample title",
-            {1: "[Subtitle]"})
+            {1: "[Subtitle]"} | eyebrow)
     for v, (suffix, label, layout) in enumerate((("plain", "plain, with a stripe", "Chapter"),
                                                  ("band", "on an accent band", "Chapter Band"),
                                                  ("accent", "on a full accent ground", "Chapter Accent")), 1):
         add(f"chapter-{suffix}", f"Chapter slide, {label}", "chapter", layout, "chapter", v, "A sample chapter",
-            {1: "[What the chapter covers]"})
+            {1: "[What the chapter covers]"} | eyebrow)
     for v, (suffix, label, layout) in enumerate((("plain", "plain", "Quote"), ("band", "with an accent band", "Quote Band"),
                                                  ("accent", "on a full accent ground", "Quote Accent")), 1):
         add(f"quote-{suffix}", f"Quote slide, {label}", "quote", layout, "quote", v, "A sample quote",
