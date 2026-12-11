@@ -60,7 +60,7 @@ class Style:
     card_radius    the corner radius of every card (a kit composition's Sheet), EMU; 0 keeps the corners square
     panel_radius   the corner radius of every panel (a highlighted column, a band behind a row), EMU
     shadow         a Shadow under every card, or None
-    card_fill      the theme slot of a card's fill; None keeps bg2
+    card_fill      the theme slot of a card's fill instead of bg2; None keeps bg2 (an accent card keeps its accent)
     card_border    the theme slot of a 1 pt line around every card; None draws none
     eyebrow        an Eyebrow above the title and chapter titles, or None
     script         a Script subtitle on the title and chapter layouts, or None

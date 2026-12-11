@@ -32,9 +32,9 @@ def cards(n):
         for k in range(n):
             x, y = M + (k % cols) * (cw + GAP), TOP + (k // cols) * (ch + GAP)
             out.append(ctx.group(i(), f"Card {k + 1}", [
-                ctx.rect(i(), "Sheet", (x, y, cw, ch), fill="bg2"),
-                ctx.rect(i(), "Bar", (x, y, cw, 38100), fill="accent1"),
-                ctx.rect(i(), f"Badge {k + 1}", (x + 200000, y + 180000, 400000, 400000), fill="accent1",
+                ctx.card(i(), "Sheet", (x, y, cw, ch)),
+                ctx.bar(i(), "Bar", (x, y, cw, 38100), fill="accent1"),
+                ctx.badge(i(), f"Badge {k + 1}", (x + 200000, y + 180000, 400000, 400000), fill="accent1",
                          geom="ellipse", paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
                 tk.tbox(ctx, f"Card text {k + 1}", (x + 110000, y + 650000, cw - 220000, ch - 750000),
                         [tk.para(f"[Point {k + 1}]", big, False, "tx1", tk.spacing(after=4)),
@@ -71,7 +71,7 @@ def circles(n):
         for k in range(n):
             cx = M + k * cw + cw // 2
             out.append(ctx.group(i(), f"Point {k + 1}", [
-                ctx.rect(i(), f"Marker {k + 1}", (cx - 250000, 2150000, 500000, 500000), fill="accent1",
+                ctx.badge(i(), f"Marker {k + 1}", (cx - 250000, 2150000, 500000, 500000), fill="accent1",
                          geom="ellipse", paras=[(str(k + 1), ctx.BODY[1], True, "bg1")], algn="ctr", anchor="ctr"),
                 tk.tbox(ctx, f"Point text {k + 1}", (cx - cw // 2 + 60000, 2950000, cw - 120000, 2600000),
                         [tk.para(f"[Point {k + 1}]", ctx.BODY[CIRCLE_LEVEL[n]], False, "tx1", tk.spacing(after=4), "ctr"),
@@ -94,8 +94,8 @@ def _panels_of_four(slide, ctx, cards):
         text_y = y + 200000
         parts = []
         if cards:
-            parts += [ctx.rect(i(), "Sheet", (x, y, cw, 3750000), fill="bg2"),
-                      ctx.rect(i(), "Bar", (x, y, cw, 38100), fill="accent1")]
+            parts += [ctx.card(i(), "Sheet", (x, y, cw, 3750000)),
+                      ctx.bar(i(), "Bar", (x, y, cw, 38100), fill="accent1")]
         else:
             parts.append(ctx.rect(i(), "Rule", (x, y, cw, 9525), fill="bg2"))
         first = text_y + 45720 + head * tk.PT  # the foot of the heading
@@ -103,7 +103,7 @@ def _panels_of_four(slide, ctx, cards):
             n = c * FOUR + k + 1
             mid = first + round((k * pitch + pitch - line / 2) * tk.PT)  # the line sits at the foot of its cell
             if cards:
-                parts.append(ctx.rect(i(), f"Badge {n}", (x + 200000, mid - 160000, 320000, 320000), fill="accent1",
+                parts.append(ctx.badge(i(), f"Badge {n}", (x + 200000, mid - 160000, 320000, 320000), fill="accent1",
                                       geom="ellipse", paras=[(str(n), CAP, True, "bg1")], algn="ctr", anchor="ctr"))
             else:
                 parts.append(ctx.text(i(), f"Number {n}", (x, mid - 250000, 800000, 500000),

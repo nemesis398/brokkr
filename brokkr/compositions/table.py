@@ -32,8 +32,9 @@ def table(columns, highlight):
             x, parts = M + k * colw, []
             hot = k == highlight
             if hot:
-                parts += [ctx.rect(i(), "Highlight", (x, TOP, colw, bottom + 120000 - TOP), fill="bg2"),
-                          ctx.rect(i(), "Highlight bar", (x, TOP, colw, 38100), fill="accent1")]
+                parts += [ctx.panel(i(), "Highlight", (x, TOP, colw, bottom + 120000 - TOP)),
+                          ctx.bar(i(), "Highlight bar", (x, TOP, colw, 38100),
+                                  radius=ctx.style and ctx.style.panel_radius)]
             paras = [tk.para(f"[Column {k + 1}]" if k else "[Criterion]", head_pt, True, "accent1" if hot else "tx1",
                              tk.spacing(line=head))]
             paras += [tk.para(f"[Row {r + 1}]" if k else f"[Row {r + 1} label]", row_pt, False, "tx1",

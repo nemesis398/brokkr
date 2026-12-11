@@ -124,14 +124,16 @@ def shadow_xml(shadow):
 
 def card(sid, name, box, style, fill="bg2", **kw):
     """A card: the panel-colored sheet a text sits on. A style rounds it by card_radius, fills it in card_fill,
-    draws a card_border around it and its shadow under it."""
+    draws a card_border around it and its shadow under it. A card in another fill than bg2 (an accent card with
+    light text on it) keeps its fill."""
     if style is None:
         return rect(sid, name, box, fill=fill, **kw)
     extra = _rounded(style.card_radius, box)
     if style.shadow:
         extra["effects"] = shadow_xml(style.shadow)
     line = kw.pop("line", None)
-    return rect(sid, name, box, fill=style.card_fill or fill, line=style.card_border or line, **extra, **kw)
+    fill = style.card_fill if style.card_fill and fill == "bg2" else fill
+    return rect(sid, name, box, fill=fill, line=style.card_border or line, **extra, **kw)
 
 
 def panel(sid, name, box, style, fill="bg2", **kw):

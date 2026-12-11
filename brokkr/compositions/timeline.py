@@ -84,7 +84,7 @@ def bars(n):
         for k, (a, b) in enumerate(BAR_SPANS[n]):
             y = top + k * pitch
             out.append(ctx.group(ctx.ids(), f"Phase {k + 1}", [
-                ctx.rect(ctx.ids(), f"Band {k + 1}", (M, y, CW, pitch - 70000), fill="bg2"),
+                ctx.panel(ctx.ids(), f"Band {k + 1}", (M, y, CW, pitch - 70000)),
                 ctx.text(ctx.ids(), f"Phase text {k + 1}", (M + 100000, y + 20000, label, pitch - 110000),
                          [(f"[Phase {k + 1}]", ctx.BODY[1 if n <= 4 else 3], True),
                           ("[What it delivers]", ctx.CAPTION_PT, False, "tx2")], anchor="ctr", ppr=ctx.SPACED),

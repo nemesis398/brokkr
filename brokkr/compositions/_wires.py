@@ -33,8 +33,8 @@ def node(ctx, name, box, paras, bar="accent1", fill="bg2", anchor="ctr", algn=No
     """A group of a panel that holds the text and a bar along its top edge (`bar=None` leaves the bar out)."""
     i = ctx.ids
     x, y, cx, cy = box
-    kids = [ctx.rect(i(), "Sheet", box, fill=fill, paras=paras, algn=algn, anchor=anchor,
+    kids = [ctx.card(i(), "Sheet", box, fill=fill, paras=paras, algn=algn, anchor=anchor,
                      ppr=ctx.SPACED if spaced and len(paras) > 1 else "")]
     if bar:
-        kids.append(ctx.rect(i(), "Bar", (x, y, cx, BAR), fill=bar))
+        kids.append(ctx.bar(i(), "Bar", (x, y, cx, BAR), fill=bar))
     return ctx.group(i(), name, kids)

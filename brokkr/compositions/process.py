@@ -59,7 +59,7 @@ def on_a_line(n):
         for k in range(n):
             cx = M + pitch * k + pitch // 2
             out.append(ctx.group(ctx.ids(), f"Step {k + 1}", [
-                ctx.rect(ctx.ids(), f"Marker {k + 1}", (cx - size // 2, 2700000 - size // 2, size, size),
+                ctx.badge(ctx.ids(), f"Marker {k + 1}", (cx - size // 2, 2700000 - size // 2, size, size),
                          fill="accent1", geom="ellipse", paras=[(str(k + 1), ctx.CAPTION_PT, True, "bg1")],
                          algn="ctr", anchor="ctr"),
                 step_text(ctx, f"Step text {k + 1}", (cx - pitch // 2 + 60000, 3250000, pitch - 120000, 2000000),
@@ -70,9 +70,9 @@ def on_a_line(n):
 
 def card(ctx, k, n, x, y, cw, ch, text_box):
     return ctx.group(ctx.ids(), f"Step {k + 1}", [
-        ctx.rect(ctx.ids(), "Sheet", (x, y, cw, ch), fill="bg2"),
-        ctx.rect(ctx.ids(), "Bar", (x, y, cw, 38100), fill="accent1"),
-        ctx.rect(ctx.ids(), f"Badge {k + 1}", (x + text_box[0], y + 200000, 400000, 400000), fill="accent1",
+        ctx.card(ctx.ids(), "Sheet", (x, y, cw, ch)),
+        ctx.bar(ctx.ids(), "Bar", (x, y, cw, 38100), fill="accent1"),
+        ctx.badge(ctx.ids(), f"Badge {k + 1}", (x + text_box[0], y + 200000, 400000, 400000), fill="accent1",
                  geom="ellipse", paras=[(str(k + 1), ctx.CAPTION_PT, True, "bg1")], algn="ctr", anchor="ctr"),
         step_text(ctx, f"Step text {k + 1}", (x + text_box[0], y + text_box[1], cw - 2 * text_box[0], text_box[2]),
                   k, n)])

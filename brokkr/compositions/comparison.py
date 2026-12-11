@@ -17,8 +17,8 @@ def _column(ctx, box, bar, name, detail_pt, lines=4, muted=False, heading="Optio
     paras += [tk.para(f"[{w} point]", detail_pt, False, "tx2" if muted else "tx1", tk.spacing(before=10))
               for w in ("First", "Second", "Third", "Fourth", "Fifth")[:lines]]
     return ctx.group(i(), name, [
-        ctx.rect(i(), "Sheet", box, fill="bg2"),
-        ctx.rect(i(), "Bar", (x, y, cw, 38100), fill=bar),
+        ctx.card(i(), "Sheet", box),
+        ctx.bar(i(), "Bar", (x, y, cw, 38100), fill=bar),
         tk.tbox(ctx, f"{name} text", (x + 200000, y + 230000, cw - 400000, ch - 400000), paras)])
 
 
@@ -57,8 +57,8 @@ def pros_cons(slide, ctx):
             ctx.rect(i(), f"{heading} sign", (x + cw - 560000, TOP + 230000, 360000, 360000), fill=bar, geom=sign)]))
     y = TOP + ch + GAP
     out.append(ctx.group(i(), "Verdict", [
-        ctx.rect(i(), "Sheet", (ctx.M, y, ctx.CW, 800000), fill="bg2"),
-        ctx.rect(i(), "Bar", (ctx.M, y, 38100, 800000), fill="accent1"),
+        ctx.card(i(), "Sheet", (ctx.M, y, ctx.CW, 800000)),
+        ctx.bar(i(), "Bar", (ctx.M, y, 38100, 800000), fill="accent1"),
         tk.tbox(ctx, "Verdict text", (ctx.M + 200000, y, ctx.CW - 400000, 800000),
                 [tk.para("[Verdict: what to do]", ctx.BODY[1], False, "tx1")], anchor="ctr")]))
     ctx.add(slide, "".join(out) + ctx.note())

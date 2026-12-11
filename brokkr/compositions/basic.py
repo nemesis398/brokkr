@@ -11,9 +11,9 @@ def cards(slide, ctx):
     for k in range(3):
         x, y, cw, ch = M + k * 3746000, 1900000, 3500000, 2500000
         out.append(ctx.group(i(), f"Card {k + 1}", [
-            ctx.rect(i(), "Sheet", (x, y, cw, ch), fill="bg2"),
-            ctx.rect(i(), "Bar", (x, y, cw, 38100), fill="accent1"),
-            ctx.rect(i(), f"Badge {k + 1}", (x + 200000, y + 250000, 400000, 400000), fill="accent1", geom="ellipse",
+            ctx.card(i(), "Sheet", (x, y, cw, ch)),
+            ctx.bar(i(), "Bar", (x, y, cw, 38100)),
+            ctx.badge(i(), f"Badge {k + 1}", (x + 200000, y + 250000, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(f"0{k + 1}", CAP, True, "bg1")], algn="ctr", anchor="ctr", nowrap=True),
             ctx.text(i(), f"Card text {k + 1}", (x + 200000, y + 800000, cw - 400000, 1500000),
                      [(f"[Key point {'ABC'[k]}]", ctx.BODY[1], False, "tx1"), ("[What makes it]", CAP, False, "tx1")],
@@ -27,7 +27,7 @@ def stations(slide, ctx):
     for k in range(4):
         cx = 1900000 + k * 2750000
         out.append(ctx.group(i(), f"Station {k + 1}", [
-            ctx.rect(i(), f"Marker {k + 1}", (cx - 200000, 2219050, 400000, 400000), fill="accent1", geom="ellipse",
+            ctx.badge(i(), f"Marker {k + 1}", (cx - 200000, 2219050, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Stop {k + 1}", (cx - 1250000, 2900000, 2500000, 1400000),
                      [(f"[Stop {k + 1}]", ctx.BODY[1], True), ("[What happens]", CAP, False, "tx2")], algn="ctr",
@@ -41,7 +41,7 @@ def rules(slide, ctx):
     for k in range(4):
         y = 1900000 + k * 950000
         out.append(ctx.group(i(), f"Rule {k + 1}", [
-            ctx.rect(i(), f"Badge {k + 1}", (M, y + 50000, 400000, 400000), fill="accent1",
+            ctx.badge(i(), f"Badge {k + 1}", (M, y + 50000, 400000, 400000), fill="accent1",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Rule text {k + 1}", (1150000, y, 9800000, 800000),
                      [(f"[Rule {k + 1}]", ctx.BODY[1], True), ("[In practice]", CAP, False, "tx2")])]))
@@ -67,7 +67,7 @@ def panel(slide, ctx):
     for k in range(2):
         x = M + k * 3600000
         out.append(ctx.group(i(), f"Column {k + 1}", [
-            ctx.rect(i(), f"Badge {k + 1}", (x, 1900000, 400000, 400000), fill="accent1", geom="ellipse",
+            ctx.badge(i(), f"Badge {k + 1}", (x, 1900000, 400000, 400000), fill="accent1", geom="ellipse",
                      paras=[(str(k + 1), CAP, True, "bg1")], algn="ctr", anchor="ctr"),
             ctx.text(i(), f"Column text {k + 1}", (x, 2450000, 3300000, 3000000),
                      [("[Starting point]" if k == 0 else "[Insight]", ctx.BODY[1], True)]
