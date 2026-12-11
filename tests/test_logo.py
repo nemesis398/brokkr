@@ -110,6 +110,23 @@ def test_a_logo_that_reaches_below_the_title_rule_is_refused(tmp_path):
         serif.spec(styled=True, logo=tall).check()
 
 
+@pytest.mark.parametrize("key", ["on_light", "on_dark"])
+def test_a_logo_image_that_is_no_image_is_refused(tmp_path, logo, key):
+    broken = tmp_path / "broken.png"
+    broken.write_bytes(b"no picture here")
+    bad = builder.Logo(**{"on_light": logo.on_light, "on_dark": logo.on_dark, "width": WIDTH, key: broken})
+    with pytest.raises(ValueError, match=f"logo.{key}"):
+        serif.spec(styled=True, logo=bad).check()
+
+
+def test_two_logo_images_more_than_one_percent_apart_in_aspect_are_refused(tmp_path, logo):
+    near = builder.Logo(logo.on_light, _draw(tmp_path / "near.png", (255, 255, 255, 255), (240, 121)), WIDTH)
+    serif.spec(styled=True, logo=near).check()  # 0.8 % apart
+    far = builder.Logo(logo.on_light, _draw(tmp_path / "far.png", (255, 255, 255, 255), (240, 123)), WIDTH)
+    with pytest.raises(ValueError, match="aspect"):
+        serif.spec(styled=True, logo=far).check()  # 2.5 % apart
+
+
 def test_a_logo_that_ends_on_the_top_of_a_band_is_taken_and_one_past_it_refused(tmp_path):
     # Twice as high as wide: at 460000 EMU it ends 920000 below its top, 380000, on Title Band's band, 1300000.
     spec = serif.spec(styled=True, logo=_logo(tmp_path, width=460000, size=(120, 240)))

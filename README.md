@@ -258,7 +258,8 @@ writes what it always wrote, byte for byte. The classes are in `brokkr/builder/s
   it ends 200000 EMU left of it, so a title never runs under the logo. A logo that reaches below the
   title rule or the top of a band on any layout (Title Band's starts 1300000 EMU from the top), that
   leaves a text placeholder it cuts less than half its width, or that is wider than half the width
-  between the margins less that gap, is refused, naming the layout and the limit.
+  between the margins less that gap, is refused, naming the layout and the limit. Both images
+  are read: one that is no PNG or JPEG, or two whose aspects are more than 1 % apart, is refused.
 - `Spec.layouts` takes the package's own layouts, a `Layout(name, ground="ground",
   furniture=("footer", "number"), color=None, type=None)` each. `ground` is `ground` (the flavor's
   own) or `accent` (accent1 over the whole slide), which also picks the logo's image; `furniture`

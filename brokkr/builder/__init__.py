@@ -105,6 +105,9 @@ class Fonts:
         return self.code or self.body
 
 
+LOGO_ASPECT = 0.01  # how far apart the aspects of a logo's two images may be
+
+
 @dataclass(frozen=True)
 class Logo:
     """A package's logo, which the master and every layout carry top right inside the margin.
@@ -113,8 +116,9 @@ class Logo:
     on_dark    the same logo for a dark ground: every layout of a dark flavor, and on the accent wherever the
                text there (bg1) is light, that is the accent layouts of a light flavor; ctx.logo(on=) picks
                either for a photo
-    width      its width, EMU; its height follows from on_light's aspect, and it ends above the title rule and
-               the top of every band, and leaves every text placeholder it cuts at least half its width
+    width      its width, EMU; its height follows from on_light's aspect (on_dark's is within 1 % of it), and
+               it ends above the title rule and the top of every band, and leaves every text placeholder it
+               cuts at least half its width
     """
     on_light: Path
     on_dark: Path
@@ -244,11 +248,20 @@ class Spec:
         for key in ("on_light", "on_dark"):
             if not Path(getattr(logo, key)).is_file():
                 raise ValueError(f"{where}: the logo's image logo.{key} {getattr(logo, key)} is not there")
-        try:
-            _, y, _, cy = logo_box(logo)
-        except Exception as e:  # python-pptx reads the image's size; anything it cannot read is refused here
-            raise ValueError(f"{where}: the logo's image logo.on_light is no PNG or JPEG it can read: "
-                             f"{type(e).__name__}") from None
+        from pptx.parts.image import Image
+        aspects = {}
+        for key in ("on_light", "on_dark"):
+            try:
+                px, py = Image.from_file(str(getattr(logo, key))).size
+                aspects[key] = px / py
+            except Exception as e:  # python-pptx reads the image's size; anything it cannot read is refused here
+                raise ValueError(f"{where}: the logo's image logo.{key} is no PNG or JPEG it can read: "
+                                 f"{type(e).__name__}") from None
+        wide, narrow = max(aspects.values()), min(aspects.values())
+        if wide / narrow - 1 > LOGO_ASPECT:
+            raise ValueError(f"{where}: the logo's images differ in aspect by more than {LOGO_ASPECT:.0%} (width over "
+                             f"height {aspects['on_light']:.3f} and {aspects['on_dark']:.3f}); give both one shape")
+        _, y, _, cy = logo_box(logo)
         if y + cy > LOGO_FLOOR:
             raise ValueError(f"{where}: the logo, {cy} EMU high at its width, reaches below the title rule "
                              f"({LOGO_FLOOR} EMU from the top); make it narrower")
