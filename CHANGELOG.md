@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.3 - 2026-12-11
+
+- A date column's number format has its bare dots escaped (`DD.MM.YYYY` becomes `DD\.MM\.YYYY`; a quoted
+  or already escaped dot, the dot of fractions of a second and a format with no date code stay). Since
+  0.5.2 the Document Builder, converting in the sheet's locale, read the bare dot as a decimal separator
+  and printed 17.01.2027 as "17,01,2027" in the PDF of a German sheet. The package's templates are
+  unchanged; an English sheet read the dots correctly before and still does.
+
 ## 0.5.2 - 2026-12-11
 
 - `sheet build` prints every worksheet one page wide and as many pages tall as it takes, on the
