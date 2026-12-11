@@ -110,6 +110,27 @@ def test_a_logo_that_reaches_below_the_title_rule_is_refused(tmp_path):
         serif.spec(styled=True, logo=tall).check()
 
 
+def test_a_logo_that_ends_on_the_top_of_a_band_is_taken_and_one_past_it_refused(tmp_path):
+    # Twice as high as wide: at 460000 EMU it ends 920000 below its top, 380000, on Title Band's band, 1300000.
+    spec = serif.spec(styled=True, logo=_logo(tmp_path, width=460000, size=(120, 240)))
+    spec.check()
+    spec = serif.spec(styled=True, logo=_logo(tmp_path, width=461000, size=(120, 240)))
+    with pytest.raises(ValueError, match=r"'Title Band'.*1300000") as e:
+        spec.check()
+    assert "\n" not in str(e.value)
+
+
+def test_a_logo_that_leaves_a_title_half_its_width_is_taken_and_one_that_leaves_less_refused(tmp_path):
+    # Image Left's title starts at 5900000 and ends on the right margin, 5692000 wide; the logo's gap, 200000,
+    # and a logo 2646000 wide leave it 2846000, half of it.
+    spec = serif.spec(styled=True, logo=_logo(tmp_path, width=2646000, size=(480, 60)))
+    spec.check()
+    spec = serif.spec(styled=True, logo=_logo(tmp_path, width=2648000, size=(480, 60)))
+    with pytest.raises(ValueError, match=r"'Image Left'.*2844000.*5692000") as e:
+        spec.check()
+    assert "\n" not in str(e.value)
+
+
 @pytest.mark.parametrize("layout, word", [
     (builder.Layout(name="Title"), "brokkr's own"),
     (builder.Layout(name="Cover", ground="dark"), "ground"),

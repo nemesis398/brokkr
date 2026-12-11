@@ -93,21 +93,66 @@ def logo_image(logo, dark, on="ground"):
     return getattr(logo, logo_key(dark, on))
 
 
+_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _box_of(sp):
+    """(x, y, cx, cy) of a shape element, or None without a box of its own."""
+    xfrm = sp.find(f"{_P}spPr/{_A}xfrm")
+    if xfrm is None:
+        return None
+    off, ext = xfrm.find(f"{_A}off"), xfrm.find(f"{_A}ext")
+    return int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy"))
+
+
+def _logo_cuts(root, box):
+    """(shape, its width, the width it keeps) for every text placeholder under ROOT that would run under the
+    logo at BOX, which ends LOGO_GAP left of it."""
+    lx, ly, lcx, lcy = box
+    for sp in root.iter(f"{_P}sp"):
+        kind = sp.find(f"{_P}nvSpPr/{_P}nvPr/{_P}ph")
+        b = _box_of(sp)
+        if kind is None or kind.get("type") in ("pic", "ftr", "sldNum", "dt") or b is None:
+            continue
+        x, y, cx, cy = b
+        if x < lx and lx - LOGO_GAP < x + cx and y < ly + lcy and ly < y + cy:
+            yield sp, cx, lx - LOGO_GAP - x
+
+
 def clear_of_logo(root, box):
     """End every text placeholder under ROOT (a layout's or the master's element) that would run under the logo
     at BOX LOGO_GAP left of it."""
-    P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
-    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    for sp, _, keep in list(_logo_cuts(root, box)):
+        sp.find(f"{_P}spPr/{_A}xfrm/{_A}ext").set("cx", str(keep))
+
+
+def logo_problem(spec, box):
+    """What the logo at BOX breaks on the master or a layout (all_layouts), in words naming it and the limit, or
+    None: a drawn shape under it that starts below its top (a band) ends it, and a text placeholder it cuts
+    keeps at least half its width."""
+    from pptx.oxml import parse_xml
     lx, ly, lcx, lcy = box
-    for sp in root.iter(f"{P}sp"):
-        kind = sp.find(f"{P}nvSpPr/{P}nvPr/{P}ph")
-        xfrm = sp.find(f"{P}spPr/{A}xfrm")
-        if kind is None or kind.get("type") in ("pic", "ftr", "sldNum", "dt") or xfrm is None:
-            continue
-        off, ext = xfrm.find(f"{A}off"), xfrm.find(f"{A}ext")
-        x, y, cx, cy = (int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy")))
-        if x < lx and lx - LOGO_GAP < x + cx and y < ly + lcy and ly < y + cy:
-            ext.set("cx", str(lx - LOGO_GAP - x))
+    owners = [("the master", f"<p:spTree {NS}>{_master_shapes(_sizes(spec))}</p:spTree>")]
+    owners += [(f"the layout {name!r}", layout_xml(spec, name, shapes(), furniture))
+               for name, shapes, furniture, _ in all_layouts(spec)]
+    for where, xml in owners:
+        root = parse_xml(xml.encode())
+        for sp in root.iter(f"{_P}sp"):
+            b = _box_of(sp)
+            if sp.find(f"{_P}nvSpPr/{_P}nvPr/{_P}ph") is not None or b is None:
+                continue
+            x, y, cx, _ = b
+            if x < lx + lcx and lx < x + cx and ly < y < ly + lcy:
+                name = sp.find(f"{_P}nvSpPr/{_P}cNvPr").get("name")
+                return (f"reaches below the top of the {name!r} on {where}, {y} EMU from the top, where the logo "
+                        f"has to end")
+        for sp, cx, keep in _logo_cuts(root, box):
+            if 2 * keep < cx:
+                name = sp.find(f"{_P}nvSpPr/{_P}cNvPr").get("name")
+                return (f"leaves the {name!r} placeholder of {where} {keep} EMU of its {cx}, less than the half "
+                        f"it keeps at least")
+    return None
 
 
 def _sizes(spec):

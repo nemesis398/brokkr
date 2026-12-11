@@ -256,7 +256,9 @@ writes what it always wrote, byte for byte. The classes are in `brokkr/builder/s
   the accent (the accent layouts and Quote Band) the image follows the text written there, `bg1`:
   a light flavor's accent layouts take `on_dark`, a dark flavor's take `on_light`. Every text placeholder that would run under
   it ends 200000 EMU left of it, so a title never runs under the logo. A logo that reaches below the
-  title rule, or is wider than half the width between the margins less that gap, is refused.
+  title rule or the top of a band on any layout (Title Band's starts 1300000 EMU from the top), that
+  leaves a text placeholder it cuts less than half its width, or that is wider than half the width
+  between the margins less that gap, is refused, naming the layout and the limit.
 - `Spec.layouts` takes the package's own layouts, a `Layout(name, ground="ground",
   furniture=("footer", "number"), color=None, type=None)` each. `ground` is `ground` (the flavor's
   own) or `accent` (accent1 over the whole slide), which also picks the logo's image; `furniture`

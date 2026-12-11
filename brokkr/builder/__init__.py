@@ -36,7 +36,7 @@ from typing import Callable, Optional
 
 from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositions are part of the interface)
 from .master import (EYEBROW_IDX, FURNITURE_KINDS, GROUNDS, LAYOUT_NAME, LAYOUT_TYPE, LOGO_FLOOR, LOGO_GAP, Layout,
-                     build_master, layouts, logo_box, theme_colors)
+                     build_master, layouts, logo_box, logo_problem, theme_colors)
 from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, PALETTE_PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
 from .style import SCRIPT_FLOOR, THEME_SLOTS, Eyebrow, Script, Shadow, Style
@@ -113,7 +113,8 @@ class Logo:
     on_dark    the same logo for a dark ground: every layout of a dark flavor, and on the accent wherever the
                text there (bg1) is light, that is the accent layouts of a light flavor; ctx.logo(on=) picks
                either for a photo
-    width      its width, EMU; its height follows from on_light's aspect, and it ends above the title rule
+    width      its width, EMU; its height follows from on_light's aspect, and it ends above the title rule and
+               the top of every band, and leaves every text placeholder it cuts at least half its width
     """
     on_light: Path
     on_dark: Path
@@ -251,6 +252,9 @@ class Spec:
         if y + cy > LOGO_FLOOR:
             raise ValueError(f"{where}: the logo, {cy} EMU high at its width, reaches below the title rule "
                              f"({LOGO_FLOOR} EMU from the top); make it narrower")
+        problem = logo_problem(self, logo_box(logo))
+        if problem:
+            raise ValueError(f"{where}: the logo, {logo.width} by {cy} EMU, {problem}; make it narrower")
 
     def check(self):
         """A ValueError naming what is missing or wrong, before anything is written."""

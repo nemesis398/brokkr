@@ -5,7 +5,8 @@
 - `Flavor.logo` takes a `Logo` (an image for light grounds, one for accent or dark grounds, a width in
   EMU). The master and every layout carry it top right inside the margin, in the image of the ground
   under it, and every text placeholder that would run under it ends left of it. A logo that reaches
-  below the title rule is refused.
+  below the title rule or the top of a band on any layout, or that leaves a text placeholder it cuts
+  less than half its width, is refused, naming the layout and the limit.
 - `Spec.layouts`: a package's own layouts (`Layout`: a name, the flavor's ground or the accent, which
   furniture, the footer and number color as a theme slot or palette color) follow brokkr's in the master
   and in `design.yaml`'s `layouts.types`, with no slots. This replaces wrapping `master.layouts`.
