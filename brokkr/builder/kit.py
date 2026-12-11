@@ -5,6 +5,7 @@ caption size), so a kit slide takes at most seven elements of text.
 """
 from . import shapes
 from .master import EYEBROW_IDX
+from .style import SCRIPT_FLOOR
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
 
@@ -50,6 +51,9 @@ class Ctx:
     tag(sid, name, box, **rect's keywords)                 a tag or a chip, a pill when the style says pills
     eyebrow(sid, name, box, text, algn=, anchor=, slot=)   a text box holding an eyebrow line at the caption
                      size, in the style's eyebrow color, capitals and spacing (slot overrides the color)
+    script(sid, name, box, text, size, algn=, slot=)       a text box holding a script line in the display font
+                     at SIZE (hundredths of a point, SCRIPT_FLOOR or more), in the style's script color, else tx1
+                     (slot overrides it); a ValueError below the floor or without fonts.display
     Each of these draws exactly what rect() draws when the spec has no style, so a composition uses them for
     every card, panel, badge and tag and stays the same without one.
     note()           the kit's own note shape, named Note 1, which never comes along to a deck
@@ -92,6 +96,15 @@ class Ctx:
         color = slot or (eyebrow.slot if eyebrow else "tx2")
         return text(sid, name, box, [(words, self.CAPTION_PT, False, color)], algn=algn, anchor=anchor,
                     rpr=shapes.eyebrow_rpr(eyebrow, self.CAPTION_PT))
+
+    def script(self, sid, name, box, words, size, algn=None, slot=None):
+        if size < SCRIPT_FLOOR * 100:
+            raise ValueError(f"ctx.script: {size / 100:g} pt is below {SCRIPT_FLOOR} pt, where a script line fills in")
+        if not self.fonts.display:
+            raise ValueError("ctx.script needs the spec's display font, fonts.display")
+        script = self.style.script if self.style is not None else None
+        color = slot or (script.slot if script is not None and script.slot else "tx1")
+        return text(sid, name, box, [(words, size, False, color)], algn=algn, font=self.fonts.display)
 
     def note(self):
         return text(self.ids(), "Note 1", (M, 5900000, 8000000, 340000), [(NOTE, self.CAPTION_PT, False, "tx2")])

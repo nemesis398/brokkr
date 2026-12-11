@@ -58,10 +58,11 @@ def ph(sid, name, kind, idx, box, sizes=(), color=None, bold=False, plain=False,
 
 
 def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=False, algn=None, ppr="",
-         anchor=None, nowrap=False, av="", effects="", rpr=""):
+         anchor=None, nowrap=False, av="", effects="", rpr="", font=None):
     """A drawn shape. paras are (text, size in hundredths of a point[, bold[, scheme color]]); nowrap keeps the
     text on one line (a number in a small circle). av is the geometry's adjust values (a:gd elements), effects
-    the shape's a:effectLst, rpr more attributes for every run (an eyebrow's cap and spc)."""
+    the shape's a:effectLst, rpr more attributes for every run (an eyebrow's cap and spc), font the typeface of
+    every run (a script line's display font)."""
     ln = f'<a:ln w="12700">{_fill(line)}</a:ln>' if line else ("<a:ln><a:noFill/></a:ln>" if fill else "")
     av_lst = f"<a:avLst>{av}</a:avLst>" if av else "<a:avLst/>"
     sp_pr = f'<p:spPr>{_xfrm(*box)}<a:prstGeom prst="{geom}">{av_lst}</a:prstGeom>' + (
@@ -73,15 +74,15 @@ def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=Fals
             bold, color = (rest + [False, None])[:2]
             p_pr = (f'<a:pPr algn="{algn}">{ppr}</a:pPr>' if algn else (f"<a:pPr>{ppr}</a:pPr>" if ppr else ""))
             ps += (f'<a:p>{p_pr}<a:r><a:rPr lang="en-US" sz="{sz}"{BOLD if bold else ""}{rpr}>'
-                   f'{_fill(color)}</a:rPr><a:t>{text}</a:t></a:r><a:endParaRPr lang="en-US" sz="{sz}"/></a:p>')
+                   f'{_fill(color)}{_latin(font)}</a:rPr><a:t>{text}</a:t></a:r><a:endParaRPr lang="en-US" sz="{sz}"/></a:p>')
         body = ('wrap="none"' if nowrap else 'wrap="square"') + (f' anchor="{anchor}"' if anchor else "")
         tx = f'<p:txBody><a:bodyPr {body}/><a:lstStyle/>{ps or "<a:p/>"}</p:txBody>'
     nv = '<p:cNvSpPr txBox="1"/>' if txbox else "<p:cNvSpPr/>"
     return f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/>{nv}<p:nvPr/></p:nvSpPr>{sp_pr}{tx}</p:sp>'
 
 
-def text(sid, name, box, paras, algn=None, ppr="", anchor=None, rpr=""):
-    return rect(sid, name, box, paras=paras, txbox=True, algn=algn, ppr=ppr, anchor=anchor, rpr=rpr)
+def text(sid, name, box, paras, algn=None, ppr="", anchor=None, rpr="", font=None):
+    return rect(sid, name, box, paras=paras, txbox=True, algn=algn, ppr=ppr, anchor=anchor, rpr=rpr, font=font)
 
 
 def group(sid, name, children):

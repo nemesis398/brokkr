@@ -196,6 +196,24 @@ def test_without_a_style_the_helpers_draw_what_rect_draws():
     assert shapes.card(5, "Sheet", box, plain) == shapes.rect(5, "Sheet", box, fill="bg2")
 
 
+def test_ctx_script_draws_in_the_display_font_and_the_script_slot():
+    import dataclasses
+    ctx = builder.Ctx(serif.spec(styled=True), "paper")
+    sp = etree.fromstring(f"<r {shapes.NS}>{ctx.script(5, 'Script', (0, 0, 4000000, 600000), 'Willkommen', 2800)}</r>")
+    rpr = sp.find(f".//{A}rPr")
+    assert rpr.get("sz") == "2800" and rpr.find(f"{A}latin").get("typeface") == serif.DISPLAY
+    assert rpr.find(f"{A}solidFill/{A}schemeClr").get("val") == STYLE.script.slot
+    over = etree.fromstring(f"<r {shapes.NS}>{ctx.script(6, 'S', (0, 0, 1, 1), 'x', 3600, algn='ctr', slot='bg1')}</r>")
+    assert over.find(f".//{A}rPr/{A}solidFill/{A}schemeClr").get("val") == "bg1"
+    assert over.find(f".//{A}pPr").get("algn") == "ctr"
+    with pytest.raises(ValueError, match="24 pt"):
+        ctx.script(7, "S", (0, 0, 1, 1), "x", 2300)
+    plain = serif.spec()
+    bare = dataclasses.replace(plain, fonts=dataclasses.replace(plain.fonts, display=None))
+    with pytest.raises(ValueError, match="display font"):
+        builder.Ctx(bare, "paper").script(8, "S", (0, 0, 1, 1), "x", 2800)
+
+
 def test_a_bar_on_a_rounded_card_keeps_off_its_corners():
     style = builder.Style(card_radius=100000)
     assert 'x="100000" y="0"/><a:ext cx="800000" cy="38100"' in shapes.bar(5, "Bar", (0, 0, 1000000, 38100), style)
