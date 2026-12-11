@@ -156,7 +156,7 @@ def test_the_styles_formats_and_total_label_come_from_the_package(plain, tmp_pat
     out = tmp_path / "out.xlsx"
     sheet.build_xlsx(write(tmp_path, BASE), out)
     ws = openpyxl.load_workbook(out)["Positionen"]
-    assert ws["A6"].number_format == "000" and (ws["D6"].style, ws["D6"].number_format) == ("Normal", "0.0")
+    assert ws["A6"].number_format == "[$-407]000" and (ws["D6"].style, ws["D6"].number_format) == ("Normal", "[$-407]0.0")
     assert ws["A5"].style == "Sheet Info" and ws["B8"].value == "Sum"
 
 
@@ -217,3 +217,159 @@ def test_a_template_that_grounds_every_column_grounds_every_column_of_each_sheet
 def test_a_template_without_a_ground_leaves_the_columns_as_they_were(built):
     wb = openpyxl.load_workbook(built)
     assert _default_styles(wb["Positionen"]) == {} and _default_styles(wb["Notizen"]) == {}
+
+
+# --- the page setup -------------------------------------------------------------
+
+def _fits_one_page_wide(ws):
+    return (ws.sheet_properties.pageSetUpPr.fitToPage, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight) == (True, 1, 0)
+
+
+def test_every_sheet_prints_one_page_wide(built):
+    wb = openpyxl.load_workbook(built)
+    assert all(_fits_one_page_wide(ws) for ws in wb)
+    assert {ws.page_setup.orientation for ws in wb} <= {None, "portrait", "default"}
+
+
+def test_a_landscape_template_prints_each_sheet_landscape(plain, tmp_path, monkeypatch):
+    wb = openpyxl.load_workbook(plain.file("sheet_template"))
+    wb.worksheets[0].page_setup.orientation = "landscape"
+    wb.worksheets[0].page_setup.paperSize = wb.worksheets[0].PAPERSIZE_A3
+    path = tmp_path / "landscape.xltx"
+    wb.save(path)
+    monkeypatch.setitem(plain.data["paths"], "sheet_template", str(path))
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    wb = openpyxl.load_workbook(out)
+    assert [(ws.page_setup.orientation, ws.page_setup.paperSize) for ws in wb] == [("landscape", 8)] * 2
+    assert all(_fits_one_page_wide(ws) for ws in wb)
+
+
+# --- the PDF --------------------------------------------------------------------
+
+needs_builder = pytest.mark.skipif(
+    not (shutil.which("podman") and shutil.which("pdftotext") and sheet.BUILDER_DIR.exists()),
+    reason="the PDF needs podman, pdftotext and Document Builder (BROKKR_BUILDER_DIR)")
+
+
+def _pdf_text(xlsx, tmp_path, monkeypatch):
+    """The text of `sheet pdf`'s PDF; the font check is left out, as the plain fixture's Calibri is on no system."""
+    import subprocess
+    monkeypatch.setattr(deck, "check_pdf", lambda *a, **k: None)
+    out = sheet.pdf(xlsx, tmp_path / "out.pdf")
+    return subprocess.run(["pdftotext", "-layout", str(out), "-"], capture_output=True, text=True, check=True).stdout
+
+
+@needs_builder
+def test_the_pdf_holds_every_worksheet(built, tmp_path, monkeypatch):
+    text = _pdf_text(built, tmp_path, monkeypatch)
+    assert "Alpha" in text and "Beta" in text  # the first sheet
+    assert "eins" in text and "zwei" in text  # the second
+
+
+@needs_builder
+def test_render_gives_the_pages_of_every_worksheet(built, tmp_path):
+    assert len(sheet.render(built, tmp_path / "png")) == 2
+
+
+# --- the figures in the sheet's language -----------------------------------------
+
+def _money(plain):
+    return openpyxl.load_workbook(plain.file("sheet_template"))._named_styles["Money"].number_format
+
+
+@pytest.mark.parametrize("language, lcid", [("de", "407"), ("en", "409")])
+def test_each_figure_format_names_the_sheets_language(plain, tmp_path, language, lcid):
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, dict(BASE, language=language)), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == ws["D8"].number_format == f"[$-{lcid}]" + _money(plain)
+    assert (ws["A6"].number_format, ws["E6"].number_format) == (f"[$-{lcid}]0", f"[$-{lcid}]0%")
+    assert ws["B6"].number_format == "General" and ws["C6"].number_format == "YYYY-MM-DD"
+
+
+def test_a_format_that_names_its_own_locale_is_kept(plain, tmp_path, monkeypatch):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["euro"] = {"style": "Money", "format": '#,##0.00 [$€-40C];-#,##0.00 [$€-40C]'}
+    styles["columns"]["int"]["format"] = "[$-809]0"
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == '[$-407]#,##0.00 [$€-40C];-#,##0.00 [$€-40C]' and ws["A6"].number_format == "[$-809]0"
+
+
+@pytest.mark.parametrize("fmt", ['[$€-407] #,##0.00', '[$€-407]#,##0.00;-[$€-407]#,##0.00', "[$-809]0.00"])
+def test_a_leading_currency_with_a_locale_names_the_locale(plain, tmp_path, monkeypatch, fmt):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["euro"] = {"style": "Money", "format": fmt}
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == ws["D8"].number_format == fmt  # no second locale in front
+
+
+def test_the_converter_runs_in_the_workbooks_language(built, tmp_path):
+    assert "<m_nLcid>1031</m_nLcid>" in sheet._x2t_params(openpyxl.load_workbook(built))
+    wb = openpyxl.load_workbook(built)
+    wb.properties.language = None  # a workbook from elsewhere: the package's default language
+    assert "<m_nLcid>1031</m_nLcid>" in sheet._x2t_params(wb)
+    wb.properties.language = "en-US"
+    assert "<m_nLcid>1033</m_nLcid>" in sheet._x2t_params(wb)
+
+
+@pytest.mark.parametrize("tag, lcid", [("en-GB", "<m_nLcid>1033</m_nLcid>"), ("de-AT", "<m_nLcid>1031</m_nLcid>"),
+                                       ("en", "<m_nLcid>1033</m_nLcid>"), ("fr-FR", None)])
+def test_a_regional_tag_falls_back_to_its_language(built, tag, lcid):
+    wb = openpyxl.load_workbook(built)
+    wb.properties.language = tag
+    params = sheet._x2t_params(wb)
+    if lcid:
+        assert lcid in params
+    else:  # a language brokkr does not know keeps x2t's own default, not the package's
+        assert "m_nLcid" not in params and params == sheet.EVERY_SHEET
+
+
+@needs_builder
+@pytest.mark.parametrize("language, figures", [("de", ["2.000,00", "2.800,00", "50%"]),
+                                               ("en", ["2,000.00", "2,800.00", "50%"])])
+def test_the_pdf_shows_the_figures_in_the_sheets_language(tmp_path, monkeypatch, language, figures):
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, dict(BASE, language=language)), out)  # 4-digit euros and their total
+    text = _pdf_text(out, tmp_path, monkeypatch)
+    assert all(f in text for f in figures), text
+    assert "#" not in text, text  # no figure too wide for its column
+
+
+# --- the column widths ------------------------------------------------------------
+
+@pytest.mark.parametrize("value, fmt, shown", [
+    (2000, '#,##0.00 "€"', '2,000.00 €'),
+    (-1750.5, '[$-407]#,##0.00 "€"', '-1,750.50 €'),
+    (-1750.5, '#,##0.00 [$€-40C];(#,##0.00) [$€-40C]', '(1,750.50) €'),
+    (1234567, "0", "1234567"),
+    (0.125, "0.0%", "12.5%"),
+    (0.5, "[$-409]0%", "50%"),
+    (12, '0_);[Red](0)', "12 "),
+    (3.25, "General", "3.25"),
+    (2500000, '#,##0,"k"', "2,500k"),
+])
+def test_a_figure_is_shown_as_its_format_shows_it(value, fmt, shown):
+    assert sheet._shown(value, fmt) == shown
+
+
+def test_a_figure_column_is_as_wide_as_its_widest_figure(built):
+    ws = openpyxl.load_workbook(built)["Positionen"]
+    # the bold total "2.800,00 CR" (the plain package's money format) is the widest: 11 characters, 1 for the bold
+    # and 3 of room
+    assert ws.column_dimensions["D"].width == 15
+    assert ws.column_dimensions["E"].width == 10  # "50%" and "Anteil" stay at the least width
+
+
+def test_a_long_figure_column_is_held_at_the_most_width(tmp_path):
+    data = copy.deepcopy(BASE)
+    data["sheets"][0]["rows"][0][3] = 10 ** 60
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, data), out)
+    assert openpyxl.load_workbook(out)["Positionen"].column_dimensions["D"].width == 60

@@ -44,8 +44,11 @@ SCHEME_COLORS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "a
 NUMBER_COLORS = ("roles.number_on_light", "roles.number_on_dark")
 # Keys that, when given, hold a list of names (layout names, shape name prefixes).
 NAME_LISTS = ("layouts.chapter", "layouts.agenda", "layouts.quote", "rules.named_layouts", "kits.furniture")
-# The language codes the builders know, with the tag each writes into the file it builds.
-LANGUAGES = {"de": "de-DE", "en": "en-US"}
+# The language codes the builders know, with the tag each writes into the file it builds and the Windows locale id
+# a sheet shows its figures in, side by side: a language cannot come without either.
+LOCALES = {"de": ("de-DE", 0x0407), "en": ("en-US", 0x0409)}
+LANGUAGES = {code: tag for code, (tag, _) in LOCALES.items()}
+LCIDS = {code: lcid for code, (_, lcid) in LOCALES.items()}
 # styles.doc and styles.sheet are optional, but whole when given: doc.py and sheet.py read them.
 DOC_STYLES = ("title", "subtitle", "heading", "bullet", "number", "quote", "caption", "table")
 SHEET_STYLES = ("title", "subtitle", "info", "head", "total", "total_label")

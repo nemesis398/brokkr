@@ -2510,11 +2510,11 @@ def _x2t_failure(returncode: int, output: str, fmt: str) -> str:
     return head + f"x2t ended without one (exit 0): {detail}"
 
 
-def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
+def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, params: str = "") -> Path:
     """The PDF of `src` (a pptx, docx or xlsx), written to `out_pdf` by the Document Builder release's x2t
     (docbuilder's own PDF carries an "Unregistered Version" stamp); no network in the container, the
     package's font folders (paths.fonts) mounted so the PDF can embed them. A failure is one line that
-    names its step."""
+    names its step. `params` are more elements for x2t's task (a sheet's print options and locale)."""
     fonts = package().fonts()
     podman = shutil.which("podman")
     if not podman:
@@ -2523,7 +2523,8 @@ def builder_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError) -> Path:
         work = Path(t)
         shutil.copy(src, work / f"in.{fmt}")
         (work / "fonts.docbuilder").write_text("")
-        (work / "params.xml").write_text(morph_test.X2T_PARAMS.format(fmt=fmt), encoding="utf-8")
+        (work / "params.xml").write_text(morph_test.X2T_PARAMS.format(fmt=fmt).replace(
+            "</TaskQueueDataConvert>", params + "</TaskQueueDataConvert>"), encoding="utf-8")
         r = subprocess.run(morph_test.x2t_command(podman, work, fonts), capture_output=True, text=True)
         if r.returncode or not (work / "out.pdf").exists():
             raise error(_x2t_failure(r.returncode, r.stderr, fmt))
@@ -2620,11 +2621,11 @@ def check_pdf(pdf: Path, error=DeckError, slides=None, slots=None, fonts=None) -
                         + (" the file's styles name" if fonts else " the package's tokens name"))
 
 
-def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None, slots=None) -> Path:
+def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None, slots=None, params: str = "") -> Path:
     """The builder's PDF of `src`, checked, then moved to `out_pdf`; a PDF that fails its check is not kept."""
     out_pdf = Path(out_pdf)
     with tempfile.TemporaryDirectory(prefix="brokkr-pdfcheck-") as t:
-        tmp = builder_pdf(src, fmt, Path(t) / "out.pdf", error)
+        tmp = builder_pdf(src, fmt, Path(t) / "out.pdf", error, params)
         check_pdf(tmp, error, slides, slots, office_fonts(src, fmt))
         out_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(tmp, out_pdf)
