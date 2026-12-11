@@ -299,6 +299,17 @@ def test_a_format_that_names_its_own_locale_is_kept(plain, tmp_path, monkeypatch
     assert ws["D6"].number_format == '[$-407]#,##0.00 [$€-40C];-#,##0.00 [$€-40C]' and ws["A6"].number_format == "[$-809]0"
 
 
+@pytest.mark.parametrize("fmt", ['[$€-407] #,##0.00', '[$€-407]#,##0.00;-[$€-407]#,##0.00', "[$-809]0.00"])
+def test_a_leading_currency_with_a_locale_names_the_locale(plain, tmp_path, monkeypatch, fmt):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["euro"] = {"style": "Money", "format": fmt}
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["D6"].number_format == ws["D8"].number_format == fmt  # no second locale in front
+
+
 def test_the_converter_runs_in_the_workbooks_language(built, tmp_path):
     assert "<m_nLcid>1031</m_nLcid>" in sheet._x2t_params(openpyxl.load_workbook(built))
     wb = openpyxl.load_workbook(built)

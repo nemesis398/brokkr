@@ -31,7 +31,7 @@ BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
 # A sheet's language as a Windows locale id (package.LCIDS). The figures need it twice: LibreOffice reads the
 # separators from the locale a number format names ([$-407]...), and x2t from the locale its task names (m_nLcid),
 # ignoring the format's; Excel takes them from the system either way. The workbook's language property moves neither.
-NAMED_LOCALE = re.compile(r"\[\$-[0-9A-Fa-f]+\]")
+NAMED_LOCALE = re.compile(r"\[\$[^\]-]*-[0-9A-Fa-f]+\]")  # [$-407], or a currency in a locale: [$€-407]
 
 
 class SheetError(ValueError):
@@ -271,7 +271,8 @@ def _width(ws, s, i, first):
 
 
 def _in_language(fmt, language):
-    """The number format FMT in the locale of LANGUAGE, unless it names a locale of its own at its start."""
+    """The number format FMT in the locale of LANGUAGE, unless it names a locale of its own at its start
+    ([$-809]0, or a currency's [$€-407] #,##0.00)."""
     return fmt if NAMED_LOCALE.match(fmt) else f"[$-{LCIDS[language]:X}]{fmt}"
 
 
