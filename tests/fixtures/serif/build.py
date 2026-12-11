@@ -32,7 +32,9 @@ COLORS = {
                       "accent6": "#7cc5c0", "hlink": "#8db6dc", "folHlink": "#e3a857"},
             "secondary": "#d4d0c8", "rule": "#6b7286", "rule_soft": "#3a4258", "kicker": "#e0b48c"},
 }
-# The style hooks, at made-up values: radii and the shadow in EMU, the script line at 28 pt.
+# The style hooks. The measures are not made up: they are a web card's 18 and 22 px corners and its 0 20px 48px
+# shadow, scaled by a 1160 px content width to the slide's (CW) and rounded, in EMU. The colors are this
+# fixture's own, and the script line is set at 28 pt.
 STYLE = builder.Style(card_radius=170000, panel_radius=208000,
                       shadow=builder.Shadow(slot="tx1", alpha=0.1, blur=455000, distance=190000, direction=90),
                       card_fill="bg1", card_border="rule_soft", eyebrow=builder.Eyebrow(slot="kicker", spacing=0.24),
