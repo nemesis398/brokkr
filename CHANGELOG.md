@@ -9,7 +9,10 @@
 - `Spec.layouts`: a package's own layouts (`Layout`: a name, the flavor's ground or the accent, which
   furniture, the footer and number color as a theme slot or palette color) follow brokkr's in the master
   and in `design.yaml`'s `layouts.types`, with no slots. This replaces wrapping `master.layouts`.
-- `ctx.logo(on="accent")` draws the logo in the master's spot, for a kit drawing that covers the slide.
+- On the accent the logo's image follows the text written there (`bg1`): `on_dark` in a light flavor,
+  `on_light` in a dark one.
+- `ctx.logo(on="accent")` draws the logo in the master's spot, for a kit drawing that covers the slide;
+  `on="light"` and `on="dark"` pick the image for a photo.
 - `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded).
 - Without a logo and layouts of its own, a package builds byte for byte as with 0.5.0.
 

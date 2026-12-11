@@ -1,6 +1,6 @@
 """A package's logo (Flavor.logo), its own layouts (Spec.layouts), a drawing that draws the logo itself
 (ctx.logo) and the pill check of `deck check`, driven by the serif fixture with a logo drawn here: a disc and a
-bar, dark for light grounds and white for accent and dark ones."""
+bar, dark for light grounds and white for dark ones; on the accent the image follows the text there."""
 import importlib.util
 import json
 import sys
@@ -153,9 +153,27 @@ def test_a_layout_takes_the_logo_of_its_ground(branded, logo, flavor):
     light, dark = Path(logo.on_light).read_bytes(), Path(logo.on_dark).read_bytes()
     on_ground = dark if flavor == "ink" else light
     assert _logos(m)[0].image.blob == on_ground
+    on_accent = light if flavor == "ink" else dark  # the accent's text is bg1: dark on ink's light accent
     for layout in m.slide_layouts:
-        want = dark if layout.name in ACCENT_LAYOUTS else on_ground
+        want = on_accent if layout.name in ACCENT_LAYOUTS else on_ground
         assert _logos(layout)[0].image.blob == want, layout.name
+
+
+@pytest.mark.parametrize("dark, on, want", [
+    (False, "ground", "on_light"), (True, "ground", "on_dark"),
+    (False, "accent", "on_dark"), (True, "accent", "on_light"),
+    (False, "light", "on_light"), (True, "light", "on_light"),
+    (False, "dark", "on_dark"), (True, "dark", "on_dark"),
+])
+def test_the_logos_image_follows_the_text_on_its_ground(dark, on, want):
+    assert master_mod.logo_key(dark, on) == want
+
+
+@pytest.mark.parametrize("flavor", ["paper", "ink"])
+def test_ctx_logo_takes_a_light_or_a_dark_ground_for_a_photo(logo, flavor):
+    ctx = builder.Ctx(serif.spec(styled=True, logo=logo), flavor)
+    assert 'r:embed="brokkr-logo-on_light"' in ctx.logo(on="light")
+    assert 'r:embed="brokkr-logo-on_dark"' in ctx.logo(on="dark")
 
 
 @pytest.mark.parametrize("flavor", ["paper", "ink"])
@@ -232,7 +250,8 @@ def test_the_cover_draws_the_logo_on_top_in_the_masters_spot(branded, logo):
         drawn = [s for s in slide.shapes if s.name != "Note 1"]
         assert drawn[-1].name == "Logo"
         assert _box(drawn[-1]) == _box(_logos(_master(branded / flavor))[0])
-        assert drawn[-1].image.blob == Path(logo.on_dark).read_bytes()
+        want = logo.on_light if flavor == "ink" else logo.on_dark  # the image the accent's text asks for
+        assert drawn[-1].image.blob == Path(want).read_bytes()
 
 
 # --- decks on the logo, the own layout and the cover ----------------------------------------------

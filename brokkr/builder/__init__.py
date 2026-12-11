@@ -110,8 +110,9 @@ class Logo:
     """A package's logo, which the master and every layout carry top right inside the margin.
 
     on_light   the path of a PNG or JPEG of the logo for a light ground
-    on_dark    the same logo for an accent or a dark ground (a layout on the accent, every layout of a dark
-               flavor, and ctx.logo(on="accent"))
+    on_dark    the same logo for a dark ground: every layout of a dark flavor, and on the accent wherever the
+               text there (bg1) is light, that is the accent layouts of a light flavor; ctx.logo(on=) picks
+               either for a photo
     width      its width, EMU; its height follows from on_light's aspect, and it ends above the title rule
     """
     on_light: Path

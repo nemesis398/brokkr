@@ -4,7 +4,7 @@ A card, a step and a rule hold a text and its detail in one shape (a first parag
 caption size), so a kit slide takes at most seven elements of text.
 """
 from . import shapes
-from .master import EYEBROW_IDX, GROUNDS, logo_box, logo_key
+from .master import EYEBROW_IDX, LOGO_ONS, logo_box, logo_key
 from .style import SCRIPT_FLOOR, THEME_SLOTS
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
@@ -58,9 +58,10 @@ class Ctx:
     Each of these draws exactly what rect() draws when the spec has no style, so a composition uses them for
     every card, panel, badge and tag and stays the same without one.
     logo(on="ground")    the flavor's logo as a picture named Logo in the master's spot, for a drawing that covers
-                     the layout's (a picture over the whole slide); on is the ground under it, "ground" or
-                     "accent", which picks the image; "" when the flavor has no logo. ctx.add relates its image
-                     to the slide
+                     the layout's (a picture over the whole slide); on is the ground under it, which picks the
+                     image: "ground" or "accent" as on a layout (on the accent the image follows the text
+                     there), or "light" or "dark" for a photo; "" when the flavor has no logo. ctx.add relates
+                     its image to the slide
     note()           the kit's own note shape, named Note 1, which never comes along to a deck
     add(slide, xml)  append shape XML (one or several shapes) to the slide
     content_box()    (x, y, cx, cy) of the content placeholder: the area under the title rule
@@ -113,8 +114,8 @@ class Ctx:
         return text(sid, name, box, [(words, size, False, color)], algn=algn, font=self.fonts.display)
 
     def logo(self, on="ground"):
-        if on not in GROUNDS:
-            raise ValueError(f"ctx.logo: on={on!r} is no ground of {GROUNDS}")
+        if on not in LOGO_ONS:
+            raise ValueError(f"ctx.logo: on={on!r} is no ground of {LOGO_ONS}")
         if self._logo is None:
             return ""
         which = logo_key(self.dark, on)

@@ -26,6 +26,7 @@ LOGO_GAP = 200000  # the room between the logo and a text box left of it
 LOGO_FLOOR = 1640000  # the title rule: the logo ends above it
 LOGO_ID = 95  # the logo's shape id on the master and on a layout
 GROUNDS = ("ground", "accent")  # what a layout's logo sits on: the flavor's ground (bg1) or the accent
+LOGO_ONS = GROUNDS + ("light", "dark")  # what ctx.logo's logo sits on: a layout's ground, or a light or dark photo
 ACCENT_LOGO = ("Title Accent", "Chapter Accent", "Quote Accent", "Quote Band")  # brokkr's layouts whose logo sits on the accent
 FURNITURE_KINDS = ("footer", "number")
 LAYOUT_NAME = re.compile(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*")
@@ -76,8 +77,15 @@ def logo_box(logo):
 
 
 def logo_key(dark, on="ground"):
-    """Which of a Logo's images sits on a ground: ON is "ground" (the flavor's: DARK says which) or "accent"."""
-    return "on_dark" if on == "accent" or dark else "on_light"
+    """Which of a Logo's images sits on a ground (one of LOGO_ONS). On "ground", the flavor's, DARK says which. On
+    "accent" it follows the text the layouts write there, bg1, the flavor's ground: a light ground's text is light
+    on the accent and takes on_dark, a dark ground's is dark and takes on_light. "light" and "dark" name the
+    ground outright (a photo)."""
+    if on == "accent":
+        dark = not dark
+    elif on in ("light", "dark"):
+        dark = on == "dark"
+    return "on_dark" if dark else "on_light"
 
 
 def logo_image(logo, dark, on="ground"):
