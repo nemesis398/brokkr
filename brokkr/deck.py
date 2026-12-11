@@ -1953,9 +1953,11 @@ ROUND_TEXT = 1 - math.cos(math.pi / 4)  # the share of a rounded corner's radius
 
 
 def _is_pill(sp):
-    """True when the shape is a fully rounded rectangle: a pill, as a style's tags and chips are drawn."""
+    """True when the shape is a fully rounded rectangle wider than high: a pill, as a style's tags and chips are
+    drawn. A square one is a disc (a number badge), which the kit box check measures like any other."""
     geom = sp.find(f"{P}spPr/{A}prstGeom")
-    if geom is None or geom.get("prst") != "roundRect":
+    box = _box(sp)
+    if geom is None or geom.get("prst") != "roundRect" or box is None or box[2] <= box[3]:
         return False
     gd = geom.find(f"{A}avLst/{A}gd")
     val = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
