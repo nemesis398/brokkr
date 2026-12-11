@@ -1948,6 +1948,37 @@ def _text_height(body, width, nowrap):
     return total
 
 
+PILL_ADJ = 50000  # a roundRect's adjust value at which its ends are half circles: a pill
+ROUND_TEXT = 1 - math.cos(math.pi / 4)  # the share of a rounded corner's radius its text keeps off the edge
+
+
+def _is_pill(sp):
+    """True when the shape is a fully rounded rectangle: a pill, as a style's tags and chips are drawn."""
+    geom = sp.find(f"{P}spPr/{A}prstGeom")
+    if geom is None or geom.get("prst") != "roundRect":
+        return False
+    gd = geom.find(f"{A}avLst/{A}gd")
+    val = re.fullmatch(r"val (\d+)", gd.get("fmla", "")) if gd is not None else None
+    return val is not None and int(val.group(1)) >= PILL_ADJ
+
+
+def pill_text_fits_width(text, size_pt, cx, cy, insets=2 * 91440):
+    """True when TEXT at SIZE_PT stays on one line in a pill CX by CY EMU: the text of a fully rounded rectangle
+    keeps ROUND_TEXT of its ends' radius (half the shorter side) off each end, and INSETS besides."""
+    width = cx - 2 * ROUND_TEXT * min(cx, cy) / 2 - insets
+    return width > 0 and _lines(text, size_pt, width / EMU_PER_PT) == 1
+
+
+def pill_wraps(shape):
+    """True when a paragraph of the pill SHAPE would break onto a second line."""
+    sp = shape._element
+    bp = sp.find(f"{P}txBody/{A}bodyPr")
+    insets = sum(int(bp.get(k, 91440)) if bp is not None else 91440 for k in ("lIns", "rIns"))
+    return any(_text(p).strip() and not pill_text_fits_width(_text(p), (_para_size(p) or 1800) / 100, shape.width,
+                                                             shape.height, insets)
+               for p in sp.findall(f"{P}txBody/{A}p"))
+
+
 def kit_text_fits(shape, original=None):
     """True when a drawn text box holds its text at its own sizes (5% slack).
 
@@ -2384,6 +2415,9 @@ def check_pptx(pptx: Path) -> list:
                     if _text(shape._element).strip() != _text(original).strip() and not kit_text_fits(shape, original):
                         problems.append(f"{where}: the text in {shape.name!r} does not fit its kit box at the "
                                         f"kit's size; shorten it")
+            if (not shape.is_placeholder and text and getattr(shape, "has_text_frame", False)
+                    and _is_pill(shape._element) and pill_wraps(shape)):
+                problems.append(f"{where}: the text in {shape.name!r} wraps in its pill; shorten it")
             for body in bodies:
                 problems += _body_problems(where, shape, body, least)
             if shape.is_placeholder and shape.has_text_frame and text and not text_fits(shape):
