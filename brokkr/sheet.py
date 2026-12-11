@@ -308,12 +308,22 @@ def check_xlsx(xlsx: Path) -> list:
     return problems
 
 
+# x2t prints the active worksheet only, unless its task holds print options: any options, even empty ones, make
+# it print the whole workbook. Each worksheet's own page setup (one page wide, the orientation) still holds.
+EVERY_SHEET = '<m_sJsonParams>{"spreadsheetLayout": {}}</m_sJsonParams>'
+
+
+def _x2t_params(wb):
+    """The elements x2t's task needs to print every worksheet of the workbook WB."""
+    return EVERY_SHEET
+
+
 def render(xlsx: Path, out_dir: Path, dpi: int = 80) -> list:
-    _open_xlsx(xlsx)
-    return render_pages(xlsx, out_dir, "xlsx", dpi, SheetError)
+    """One PNG per page of every worksheet."""
+    return render_pages(xlsx, out_dir, "xlsx", dpi, SheetError, _x2t_params(_open_xlsx(xlsx)))
 
 
 def pdf(xlsx: Path, out_pdf: Path) -> Path:
-    """The workbook as a PDF of at least one page with its body font embedded."""
-    _open_xlsx(xlsx)
-    return write_pdf(xlsx, "xlsx", out_pdf, SheetError, slots=SHEET_FONT_SLOTS)
+    """The workbook, every worksheet of it, as a PDF of at least one page with its body font embedded."""
+    params = _x2t_params(_open_xlsx(xlsx))
+    return write_pdf(xlsx, "xlsx", out_pdf, SheetError, slots=SHEET_FONT_SLOTS, params=params)

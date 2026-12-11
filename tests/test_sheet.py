@@ -243,3 +243,30 @@ def test_a_landscape_template_prints_each_sheet_landscape(plain, tmp_path, monke
     wb = openpyxl.load_workbook(out)
     assert [(ws.page_setup.orientation, ws.page_setup.paperSize) for ws in wb] == [("landscape", 8)] * 2
     assert all(_fits_one_page_wide(ws) for ws in wb)
+
+
+# --- the PDF --------------------------------------------------------------------
+
+needs_builder = pytest.mark.skipif(
+    not (shutil.which("podman") and shutil.which("pdftotext") and sheet.BUILDER_DIR.exists()),
+    reason="the PDF needs podman, pdftotext and Document Builder (BROKKR_BUILDER_DIR)")
+
+
+def _pdf_text(xlsx, tmp_path, monkeypatch):
+    """The text of `sheet pdf`'s PDF; the font check is left out, as the plain fixture's Calibri is on no system."""
+    import subprocess
+    monkeypatch.setattr(deck, "check_pdf", lambda *a, **k: None)
+    out = sheet.pdf(xlsx, tmp_path / "out.pdf")
+    return subprocess.run(["pdftotext", "-layout", str(out), "-"], capture_output=True, text=True, check=True).stdout
+
+
+@needs_builder
+def test_the_pdf_holds_every_worksheet(built, tmp_path, monkeypatch):
+    text = _pdf_text(built, tmp_path, monkeypatch)
+    assert "Alpha" in text and "Beta" in text  # the first sheet
+    assert "eins" in text and "zwei" in text  # the second
+
+
+@needs_builder
+def test_render_gives_the_pages_of_every_worksheet(built, tmp_path):
+    assert len(sheet.render(built, tmp_path / "png")) == 2
