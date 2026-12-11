@@ -272,6 +272,10 @@ writes what it always wrote, byte for byte. The classes are in `brokkr/builder/s
   master's spot, in the image of `on` (`ground` or `accent` as on a layout, or `light` or `dark`
   for a photo, which names the image outright), and nothing when the flavor has none.
   Add it after the picture, through `ctx.add`, which relates its image to the slide.
+- A deck's picture that reaches the logo's spot (the picture placeholders of Image Right and Image
+  Full cover the top right) would hide the layout's logo, so `deck build` draws the logo again on top
+  of it, in the master's spot and in the image for a dark ground (`on_dark`). Without a logo nothing
+  changes.
 - `deck check` refuses a text that wraps in its pill: a tag, chip or badge drawn fully rounded
   holds each paragraph on one line, measured against the pill's straight part.
 

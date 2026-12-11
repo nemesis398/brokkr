@@ -14,6 +14,8 @@
   `on_light` in a dark one.
 - `ctx.logo(on="accent")` draws the logo in the master's spot, for a kit drawing that covers the slide;
   `on="light"` and `on="dark"` pick the image for a photo.
+- `deck build` draws the logo, in its `on_dark` image, on top of a slide's picture that reaches the
+  logo's spot (Image Right, Image Full).
 - `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded).
 - Without a logo and layouts of its own, a package builds byte for byte as with 0.5.0.
 

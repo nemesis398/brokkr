@@ -456,6 +456,40 @@ def _fill_picture(slide, picture, where):
     return idx
 
 
+def _logo_pic(owner):
+    """The logo picture (Flavor.logo) a master or a layout OWNER carries, an element, or None."""
+    from .builder.master import LOGO_ID
+    return next((pic for pic in owner.shapes._spTree.iter(f"{P}pic")
+                 if pic.find(f"{P}nvPicPr/{P}cNvPr").get("id") == str(LOGO_ID)
+                 and pic.find(f"{P}nvPicPr/{P}cNvPr").get("name") == "Logo"), None)
+
+
+def _logo_over_picture(slide, idx):
+    """When the slide's layout carries the package's logo and the picture in placeholder IDX reaches its spot,
+    draw the logo again on top of it, in the image for a dark ground, as ctx.logo(on="dark") does. That image
+    is the master's in a dark flavor and an accent layout's in a light one (builder.master.logo_key)."""
+    from .builder.master import ACCENT_LOGO, logo_key
+    from .builder.shapes import NS, picture
+    from pptx.oxml import parse_xml
+    layout = slide.slide_layout
+    mark = _logo_pic(layout)
+    ph = slide.placeholders[idx]
+    if mark is None or not _overlap((ph.left, ph.top, ph.width, ph.height), _box(mark)):
+        return
+    master = layout.slide_master
+    dark = master._element.find(f"{P}clrMap").get("bg1") == "dk1"
+    owners = [(master, "ground")] + [(lay, "accent") for lay in master.slide_layouts if lay.name in ACCENT_LOGO]
+    found = next(((owner, pic) for owner, on in owners if logo_key(dark, on) == "on_dark"
+                  for pic in [_logo_pic(owner)] if pic is not None), None)
+    if found is None:
+        return
+    owner, pic = found
+    blob = owner.part.related_part(pic.find(f"{P}blipFill/{A}blip").get(f"{R}embed")).blob
+    rid = slide.part.get_or_add_image_part(io.BytesIO(blob))[1]
+    xml = picture(slide.shapes._next_shape_id, "Logo", _box(mark), rid)
+    slide.shapes._spTree.append(parse_xml(f"<p:spTree {NS}>{xml}</p:spTree>")[0])
+
+
 def validate(data):
     """Check a parsed deck.yaml and return it normalized; raise DeckError otherwise."""
     if not isinstance(data, dict):
@@ -683,7 +717,9 @@ def _fill(prs, s, layout, number, deck):
     if s["chart"]:
         _fill_chart(slide, s["chart"], where)
     if s["picture"]:
-        used.add(_fill_picture(slide, s["picture"], where))
+        idx = _fill_picture(slide, s["picture"], where)
+        _logo_over_picture(slide, idx)
+        used.add(idx)
 
     if s["source"]:
         source = _source_idx()

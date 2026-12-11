@@ -303,6 +303,44 @@ def test_a_deck_on_the_logo_layouts_and_the_cover_checks(paper, tmp_path):
     assert [s.name for s in prs.slides[2].shapes if s.name == "Logo"] == ["Logo"]
 
 
+def _photo_slides(tmp_path):
+    from PIL import Image
+    Image.new("RGB", (400, 300), (90, 120, 150)).save(tmp_path / "photo.png")
+    return ({"type": "image-right", "layout": "Image Right", "claim": "A photo on the right", "elements": ["One point"], "picture": "photo.png"},
+            {"type": "image-full", "layout": "Image Full", "claim": "A photo over the top", "picture": "photo.png"},
+            {"type": "image-left", "layout": "Image Left", "claim": "A photo on the left", "elements": ["One point"], "picture": "photo.png"})
+
+
+def test_a_picture_that_reaches_the_logos_corner_gets_the_dark_ground_logo_on_top(paper, logo, tmp_path):
+    out = _deck(tmp_path, *_photo_slides(tmp_path))
+    assert deck.check_pptx(out) == []
+    prs = Presentation(out)
+    spot = _box(_logos(prs.slide_masters[0])[0])
+    right, full, left = prs.slides
+    for slide in (right, full):
+        shapes = list(slide.shapes)
+        pictures = [k for k, s in enumerate(shapes) if s.is_placeholder and _kind(s) == "pic"]
+        drawn = [k for k, s in enumerate(shapes) if s.name == "Logo"]
+        assert len(pictures) == 1 and len(drawn) == 1, slide.slide_layout.name
+        assert drawn[0] > pictures[0]
+        assert _box(shapes[drawn[0]]) == spot
+        assert shapes[drawn[0]].image.blob == Path(logo.on_dark).read_bytes()
+    assert not [s for s in left.shapes if s.name == "Logo"]  # its picture stays clear of the corner
+
+
+@pytest.fixture
+def bare(tmp_path_factory, plain):
+    package = load(serif.build(tmp_path_factory.mktemp("bare") / "out", styled=True) / "paper")
+    deck.use(package)
+    yield package
+    deck.use(plain)
+
+
+def test_without_a_logo_a_picture_gets_no_logo(bare, tmp_path):
+    prs = Presentation(_deck(tmp_path, *_photo_slides(tmp_path)))
+    assert not [s for slide in prs.slides for s in slide.shapes if s.name == "Logo"]
+
+
 def _on_top(slide):
     shapes = list(slide.shapes)
     furniture = [i for i, s in enumerate(shapes) if s.is_placeholder and _kind(s) in ("sldNum", "ftr", "dt")]
