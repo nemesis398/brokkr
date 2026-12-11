@@ -93,6 +93,16 @@ def text(sid, name, box, paras, algn=None, ppr="", anchor=None, rpr="", font=Non
     return rect(sid, name, box, paras=paras, txbox=True, algn=algn, ppr=ppr, anchor=anchor, rpr=rpr, font=font)
 
 
+def picture(sid, name, box, rid, user_drawn=False):
+    """A picture of the image at relationship RID, stretched to BOX; user_drawn marks a layout's or a master's
+    own picture, which a slide shows and does not take over."""
+    nv = '<p:nvPr userDrawn="1"/>' if user_drawn else "<p:nvPr/>"
+    return (f'<p:pic><p:nvPicPr><p:cNvPr id="{sid}" name="{name}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/>'
+            f'</p:cNvPicPr>{nv}</p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/>'
+            f'</a:stretch></p:blipFill><p:spPr>{_xfrm(*box)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+            f'</p:spPr></p:pic>')
+
+
 def group(sid, name, children):
     boxes = [tuple(int(v) for v in re.search(r'<a:off x="(\d+)" y="(\d+)"/><a:ext cx="(\d+)" cy="(\d+)"/>',
                                               c).groups()) for c in children]

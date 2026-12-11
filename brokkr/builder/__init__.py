@@ -4,8 +4,8 @@ A package's build script describes itself in a Spec (its name, its fonts, its ty
 flavor with its theme colors by place and its page colors by role) and calls build(spec, dest). The builder
 writes one complete package per flavor into DEST/<flavor>/:
 
-    master.pptx              16:9, twenty-four layouts (master.layouts), the theme in the flavor's colors and the
-                             spec's heading and body fonts
+    master.pptx              16:9, twenty-four layouts (master.layouts) and the spec's own (Spec.layouts), the
+                             theme in the flavor's colors and the spec's heading and body fonts
     kits/<kit>.pptx          one slide per composition of brokkr/compositions/, and library/index.json
     library/pictograms/index.json   empty
     tokens.json              the flavor's own tokens plus name, slide, theme, type_scale and layouts
@@ -18,7 +18,9 @@ the same bytes. Renders of the kits are a separate step, render_kits(dest, spec)
 
 A package may also bring a style (Spec.style, builder/style.py: rounded cards with a shadow, pills, an eyebrow
 above the titles, a script subtitle) and compositions of its own (Spec.compositions), which join the kit after
-the shared ones. Without them the files are what they always were, byte for byte.
+the shared ones. It may add layouts of its own (Spec.layouts, a master.Layout each) after brokkr's, and a logo
+(Flavor.logo) that the master and every layout carry top right. Without them the files are what they always
+were, byte for byte.
 
 Nothing here names a package, a color or a font: they all come from the Spec.
 """
@@ -33,7 +35,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositions are part of the interface)
-from .master import EYEBROW_IDX, build_master, layouts, theme_colors
+from .master import (EYEBROW_IDX, FURNITURE_KINDS, GROUNDS, LAYOUT_NAME, LAYOUT_TYPE, LOGO_FLOOR, LOGO_GAP, Layout,
+                     build_master, layouts, logo_box, theme_colors)
 from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, PALETTE_PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
 from .style import SCRIPT_FLOOR, THEME_SLOTS, Eyebrow, Script, Shadow, Style
@@ -102,6 +105,20 @@ class Fonts:
         return self.code or self.body
 
 
+@dataclass(frozen=True)
+class Logo:
+    """A package's logo, which the master and every layout carry top right inside the margin.
+
+    on_light   the path of a PNG or JPEG of the logo for a light ground
+    on_dark    the same logo for an accent or a dark ground (a layout on the accent, every layout of a dark
+               flavor, and ctx.logo(on="accent"))
+    width      its width, EMU; its height follows from on_light's aspect, and it ends above the title rule
+    """
+    on_light: Path
+    on_dark: Path
+    width: int
+
+
 @dataclass
 class Flavor:
     """One flavor of a package.
@@ -127,6 +144,8 @@ class Flavor:
              ground (a title on an accent band or ground stays bg1); default tx1
     mark     optional: the path of a PNG or JPEG of the package's mark, centered on the doc's header band (needs
              the page role header_band)
+    logo     optional: a Logo, on the master and on every layout of the slides, in the image of the ground under
+             it; every text box that would run under it ends left of it
     """
     name: str
     dark: bool
@@ -138,6 +157,7 @@ class Flavor:
     palette: dict = field(default_factory=dict)
     title_slot: str = "tx1"
     mark: Optional[Path] = None
+    logo: Optional[Logo] = None
 
 
 @dataclass
@@ -158,6 +178,8 @@ class Spec:
     compositions   the package's own composition modules, each with compositions(ctx) as a module of
              brokkr/compositions/ has; their slides join the kit and the library after the shared ones, and a
              name a shared composition has is refused
+    layouts  the package's own master.Layouts: each joins the master after brokkr's and design.yaml's
+             layouts.types under its type, with slots []
     """
     name: str
     title: str
@@ -170,11 +192,13 @@ class Spec:
     extras: Optional[Callable] = None
     style: Optional[Style] = None
     compositions: tuple = ()
+    layouts: tuple = ()
 
     def __post_init__(self):
         self.kit = self.kit or self.name
         self.flavors = tuple(self.flavors)
         self.compositions = tuple(self.compositions)
+        self.layouts = tuple(self.layouts)
 
     def flavor(self, name):
         for fl in self.flavors:
@@ -182,10 +206,56 @@ class Spec:
                 return fl
         raise KeyError(f"{self.name} has no flavor {name!r}; it has {[f.name for f in self.flavors]}")
 
+    def _check_layouts(self):
+        """A ValueError naming the first own layout that breaks its contract (master.Layout)."""
+        own, types = {name for name, _ in layouts(self)}, {kind for kind, _, _ in LAYOUT_TYPES}
+        names, kinds = set(), set()
+        for lay in self.layouts:
+            where = f"{self.name}: the layout {lay.name!r}"
+            if not isinstance(lay.name, str) or not LAYOUT_NAME.fullmatch(lay.name):
+                raise ValueError(f"{self.name}: the layout name {lay.name!r} is not words of letters and digits")
+            if lay.name in own:
+                raise ValueError(f"{where} is one of brokkr's own layouts; give yours another name")
+            if lay.name in names:
+                raise ValueError(f"{where} comes twice")
+            if lay.ground not in GROUNDS:
+                raise ValueError(f"{where}: its ground {lay.ground!r} is none of {GROUNDS}")
+            bad = [k for k in lay.furniture if k not in FURNITURE_KINDS] if isinstance(lay.furniture, tuple) else [
+                lay.furniture]
+            if bad:
+                raise ValueError(f"{where}: its furniture {bad} is none of {FURNITURE_KINDS}")
+            if not isinstance(lay.kind, str) or not LAYOUT_TYPE.fullmatch(lay.kind) or lay.kind in types | kinds:
+                raise ValueError(f"{where}: its type {lay.kind!r} is no word in lower case, or brokkr's or another "
+                                 f"layout's slide type")
+            names.add(lay.name)
+            kinds.add(lay.kind)
+
+    def _check_logo(self, fl):
+        """A ValueError naming what is wrong with the flavor's logo."""
+        where = f"{self.name}-{fl.name}"
+        logo = fl.logo
+        if isinstance(logo.width, bool) or not isinstance(logo.width, int) or logo.width <= 0:
+            raise ValueError(f"{where}: logo.width {logo.width!r} is no whole number of EMU above 0")
+        if logo.width > CW // 2 - LOGO_GAP:
+            raise ValueError(f"{where}: logo.width {logo.width} takes more than half the width between the margins"
+                             f" from the titles beside it")
+        for key in ("on_light", "on_dark"):
+            if not Path(getattr(logo, key)).is_file():
+                raise ValueError(f"{where}: the logo's image logo.{key} {getattr(logo, key)} is not there")
+        try:
+            _, y, _, cy = logo_box(logo)
+        except Exception as e:  # python-pptx reads the image's size; anything it cannot read is refused here
+            raise ValueError(f"{where}: the logo's image logo.on_light is no PNG or JPEG it can read: "
+                             f"{type(e).__name__}") from None
+        if y + cy > LOGO_FLOOR:
+            raise ValueError(f"{where}: the logo, {cy} EMU high at its width, reaches below the title rule "
+                             f"({LOGO_FLOOR} EMU from the top); make it narrower")
+
     def check(self):
         """A ValueError naming what is missing or wrong, before anything is written."""
         if not self.flavors:
             raise ValueError(f"{self.name}: a spec needs at least one flavor")
+        self._check_layouts()
         for fl in self.flavors:
             missing = [k for k in THEME_SLOTS if k not in fl.theme] + [k for k in PAGE_ROLES if k not in fl.page]
             if missing:
@@ -210,6 +280,12 @@ class Spec:
                     raise ValueError(f"{self.name}-{fl.name}: {problems[0]}")
             named = [v for _, v in self.style.colors() if v not in THEME_SLOTS] if self.style is not None else []
             named += [fl.page[k] for k in PALETTE_PAGE_ROLES if fl.page.get(k) in fl.palette]
+            for lay in self.layouts:
+                if lay.color is not None and lay.color not in THEME_SLOTS:
+                    if lay.color not in fl.palette:
+                        raise ValueError(f"{self.name}-{fl.name}: the layout {lay.name!r}'s color {lay.color!r} is no"
+                                         f" theme slot of {THEME_SLOTS} and no palette color of the flavor")
+                    named.append(lay.color)
             colors += [(f"palette.{v}", fl.palette[v]) for v in dict.fromkeys(named)]
             for key, value in colors:
                 try:
@@ -227,6 +303,8 @@ class Spec:
                                      f"role header_band")
                 if not Path(fl.mark).is_file():
                     raise ValueError(f"{self.name}-{fl.name}: the mark {fl.mark} is not there")
+            if fl.logo is not None:
+                self._check_logo(fl)
             if self.design is None:
                 missing = [k for k in DESIGN_ROLES if k not in fl.roles]
                 if missing:
@@ -268,13 +346,14 @@ LAYOUT_TYPES = (
 SOURCE_IDX = 13  # the placeholder of a slide's source line
 
 
-def _layouts_yaml(eyebrow_idx=None):
-    """The layouts section from LAYOUT_TYPES; EYEBROW_IDX, when given, names the placeholder a slide's eyebrow
-    goes into, beside the source line's."""
+def _layouts_yaml(eyebrow_idx=None, own=()):
+    """The layouts section from LAYOUT_TYPES and then OWN, the spec's own Layouts (no slots); EYEBROW_IDX, when
+    given, names the placeholder a slide's eyebrow goes into, beside the source line's."""
     def slots(s):
         return s if isinstance(s, str) else "[" + ", ".join(str(n) for n in s) + "]"
+    types = list(LAYOUT_TYPES) + [(lay.kind, lay.name, []) for lay in own]
     return ("layouts:\n  types:\n"
-            + "".join(f"    {kind}: {{name: {name}, slots: {slots(s)}}}\n" for kind, name, s in LAYOUT_TYPES)
+            + "".join(f"    {kind}: {{name: {name}, slots: {slots(s)}}}\n" for kind, name, s in types)
             + f"  source_idx: {SOURCE_IDX}\n"
             + (f"  eyebrow_idx: {eyebrow_idx}\n" if eyebrow_idx is not None else "")
             + "  # Chapter Accent has no progress strip (its ground is the accent, where the strip's colors would vanish),\n"
@@ -289,8 +368,10 @@ NAMED_LAYOUTS = ("Title, Title Band, Title Accent, Chapter, Chapter Band, Chapte
 
 def layouts_yaml(spec):
     """The layouts section of design.yaml for the spec: with an eyebrow in its style, eyebrow_idx names the
-    placeholder the title and chapter layouts carry for it, which a slide's eyebrow key fills."""
-    return _layouts_yaml(EYEBROW_IDX if spec.style is not None and spec.style.eyebrow is not None else None)
+    placeholder the title and chapter layouts carry for it, which a slide's eyebrow key fills. The spec's own
+    layouts follow brokkr's types."""
+    return _layouts_yaml(EYEBROW_IDX if spec.style is not None and spec.style.eyebrow is not None else None,
+                         spec.layouts)
 
 
 def default_design(spec, flavor):
@@ -375,13 +456,18 @@ def build_fonts(dest, spec):
 
 
 def for_flavor(spec, flavor):
-    """(spec, flavor) with the palette colors resolved that the style and the page roles of PALETTE_PAGE_ROLES
-    name: the style's to #RRGGBB (drawn as a:srgbClr), the page roles' to the hex the templates write. Both are
-    the objects given when nothing names a palette color."""
+    """(spec, flavor) with the palette colors resolved that the style, the own layouts and the page roles of
+    PALETTE_PAGE_ROLES name: the style's and the layouts' to #RRGGBB (drawn as a:srgbClr), the page roles' to the
+    hex the templates write. Both are the objects given when nothing names a palette color."""
     if spec.style is not None:
         style = spec.style.resolved(flavor.palette, THEME_SLOTS)
         if style is not spec.style:
             spec = dataclasses.replace(spec, style=style)
+    own = tuple(dataclasses.replace(lay, color=flavor.palette[lay.color].upper())
+                if lay.color is not None and lay.color not in THEME_SLOTS and lay.color in flavor.palette else lay
+                for lay in spec.layouts)
+    if own != spec.layouts:
+        spec = dataclasses.replace(spec, layouts=own)
     page = {k: (flavor.palette[v] if k in PALETTE_PAGE_ROLES and v in flavor.palette else v)
             for k, v in flavor.page.items()}
     if page != flavor.page:
@@ -470,6 +556,6 @@ def render_kits(dest, spec, dpi=64):
     return total
 
 
-__all__ = ["Spec", "Flavor", "Fonts", "TypeScale", "Ctx", "build", "build_flavor", "render_kits", "default_design",
+__all__ = ["Spec", "Flavor", "Fonts", "TypeScale", "Ctx", "Logo", "Layout", "build", "build_flavor", "render_kits", "default_design",
            "Style", "Shadow", "Eyebrow", "Script", "SCRIPT_FLOOR", "EYEBROW_IDX", "layouts_yaml", "LAYOUTS_YAML",
            "THEME_SLOTS", "PAGE_ROLES", "OPTIONAL_PAGE_ROLES", "DESIGN_ROLES", "compositions", "layouts"]

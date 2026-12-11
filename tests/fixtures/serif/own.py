@@ -1,6 +1,8 @@
-"""The serif fixture's own composition, brought in through Spec.compositions: an offer card with an eyebrow,
-a heading and its detail, and a tag. It registers as a module of brokkr/compositions/ does and draws through
-ctx's style helpers only."""
+"""The serif fixture's own compositions, brought in through Spec.compositions: an offer card with an eyebrow,
+a heading and its detail, and a tag; and, when the spec brings the layout Cover, a cover: a drawing over the
+whole slide (where a photo would go) with a line on it, which draws the logo itself, since the layout's logo
+lies under the drawing. It registers as a module of brokkr/compositions/ does and draws through ctx's helpers
+only."""
 
 
 def offer(slide, ctx):
@@ -19,6 +21,18 @@ def offer(slide, ctx):
     ctx.add(slide, "".join(out) + ctx.note())
 
 
+def cover(slide, ctx):
+    i = ctx.ids
+    ctx.add(slide, ctx.rect(i(), "Cover ground", (0, 0, ctx.W, ctx.H), fill="accent1")
+            + ctx.text(i(), "Cover line", (ctx.M, 2600000, 8000000, 1400000), [("[Cover line]", ctx.TITLE_PT, True, "bg1")],
+                       anchor="ctr")
+            + ctx.logo(on="accent") + ctx.note())
+
+
 def compositions(ctx):
-    return [dict(name="serif-offer-cards", title="Two offer cards with an eyebrow and a tag", tags=["content"],
-                 layout="Title Only", kind="basic", count=2, draw=offer)]
+    own = [dict(name="serif-offer-cards", title="Two offer cards with an eyebrow and a tag", tags=["content"],
+                layout="Title Only", kind="basic", count=2, draw=offer)]
+    if any(layout.name == "Cover" for layout in ctx.spec.layouts):
+        own.append(dict(name="serif-cover", title="A cover over the whole slide that draws the logo itself",
+                        tags=["title"], layout="Cover", kind="title", count=1, draw=cover))
+    return own
