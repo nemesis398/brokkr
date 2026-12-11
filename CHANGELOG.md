@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.1 - 2026-12-11
+
+- `Flavor.logo` takes a `Logo` (an image for light grounds, one for accent or dark grounds, a width in
+  EMU). The master and every layout carry it top right inside the margin, in the image of the ground
+  under it, and every text placeholder that would run under it ends left of it. A logo that reaches
+  below the title rule is refused.
+- `Spec.layouts`: a package's own layouts (`Layout`: a name, the flavor's ground or the accent, which
+  furniture, the footer and number color as a theme slot or palette color) follow brokkr's in the master
+  and in `design.yaml`'s `layouts.types`, with no slots. This replaces wrapping `master.layouts`.
+- `ctx.logo(on="accent")` draws the logo in the master's spot, for a kit drawing that covers the slide.
+- `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded).
+- Without a logo and layouts of its own, a package builds byte for byte as with 0.5.0.
+
 ## 0.5.0 - 2026-12-11
 
 - A package's own look, all optional: `Spec.style` takes a `Style` (`brokkr/builder/style.py`) with
