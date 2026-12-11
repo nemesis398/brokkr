@@ -323,9 +323,11 @@ def test_a_deck_on_the_logo_layouts_and_the_cover_checks(paper, tmp_path):
 def _photo_slides(tmp_path):
     from PIL import Image
     Image.new("RGB", (400, 300), (90, 120, 150)).save(tmp_path / "photo.png")
-    return ({"type": "image-right", "layout": "Image Right", "claim": "A photo on the right", "elements": ["One point"], "picture": "photo.png"},
+    return ({"type": "image-right", "layout": "Image Right", "claim": "A photo on the right", "elements": ["One point"],
+             "picture": "photo.png"},
             {"type": "image-full", "layout": "Image Full", "claim": "A photo over the top", "picture": "photo.png"},
-            {"type": "image-left", "layout": "Image Left", "claim": "A photo on the left", "elements": ["One point"], "picture": "photo.png"})
+            {"type": "image-left", "layout": "Image Left", "claim": "A photo on the left", "elements": ["One point"],
+             "picture": "photo.png"})
 
 
 def test_a_picture_that_reaches_the_logos_corner_gets_the_dark_ground_logo_on_top(paper, logo, tmp_path):
@@ -402,3 +404,22 @@ def test_a_tag_that_fits_its_box_but_not_the_pills_straight_part_is_refused(pape
     # same width would hold on one line wraps in the pill.
     assert not deck.pill_text_fits_width("MMMMMMMMM", 14.0, 1600000, 400000)
     assert deck.pill_text_fits_width("New", 14.0, 1600000, 400000)
+
+
+def _drawn(xml):
+    from pptx.oxml import parse_xml
+    from brokkr.builder.shapes import NS
+    return parse_xml(f"<p:spTree {NS}>{xml}</p:spTree>")[0]
+
+
+def test_the_pill_check_takes_tags_and_badges_never_a_card_rounded_as_far(logo):
+    import dataclasses
+    from brokkr.builder import shapes
+    style = dataclasses.replace(serif.spec(styled=True).style, card_radius=200000, panel_radius=200000, pills=True)
+    box, words = (0, 0, 3000000, 400000), [("A card's first line", 1400, False, "tx1"), ("and its second", 1400)]
+    card = _drawn(shapes.card(5, "Sheet", box, style, paras=words))  # a short wide card, its radius half its height
+    panel = _drawn(shapes.panel(6, "Band", box, style, paras=words))
+    assert 'fmla="val 50000"' in shapes.card(5, "Sheet", box, style)  # as round as a pill
+    assert not deck._is_pill(card) and not deck._is_pill(panel)
+    assert deck._is_pill(_drawn(shapes.tag(7, "Tag", (0, 0, 1600000, 400000), style, paras=words)))
+    assert deck._is_pill(_drawn(shapes.badge(8, "Badge", (0, 0, 800000, 400000), style, paras=words)))

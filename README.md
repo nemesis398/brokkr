@@ -278,7 +278,9 @@ writes what it always wrote, byte for byte. The classes are in `brokkr/builder/s
   of it, in the master's spot and in the image for a dark ground (`on_dark`). Without a logo nothing
   changes.
 - `deck check` refuses a text that wraps in its pill: a tag, chip or badge drawn fully rounded
-  holds each paragraph on one line, measured against the pill's straight part.
+  holds each paragraph on one line, measured against the pill's straight part. The builder marks
+  the badges, tags and chips it draws as pills, and only those are measured: a card or a panel
+  rounded as far is no pill.
 
 A deck fills the eyebrow placeholder with one line on the slide, as it gives a source line:
 

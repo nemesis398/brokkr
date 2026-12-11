@@ -66,11 +66,11 @@ def ph(sid, name, kind, idx, box, sizes=(), color=None, bold=False, plain=False,
 
 
 def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=False, algn=None, ppr="",
-         anchor=None, nowrap=False, av="", effects="", rpr="", font=None):
+         anchor=None, nowrap=False, av="", effects="", rpr="", font=None, ext=""):
     """A drawn shape. paras are (text, size in hundredths of a point[, bold[, scheme color]]); nowrap keeps the
     text on one line (a number in a small circle). av is the geometry's adjust values (a:gd elements), effects
     the shape's a:effectLst, rpr more attributes for every run (an eyebrow's cap and spc), font the typeface of
-    every run (a script line's display font)."""
+    every run (a script line's display font), ext an a:extLst for its drawing properties (PILL_EXT)."""
     ln = f'<a:ln w="12700">{_fill(line)}</a:ln>' if line else ("<a:ln><a:noFill/></a:ln>" if fill else "")
     av_lst = f"<a:avLst>{av}</a:avLst>" if av else "<a:avLst/>"
     sp_pr = f'<p:spPr>{_xfrm(*box)}<a:prstGeom prst="{geom}">{av_lst}</a:prstGeom>' + (
@@ -86,7 +86,8 @@ def rect(sid, name, box, fill=None, geom="rect", line=None, paras=(), txbox=Fals
         body = ('wrap="none"' if nowrap else 'wrap="square"') + (f' anchor="{anchor}"' if anchor else "")
         tx = f'<p:txBody><a:bodyPr {body}/><a:lstStyle/>{ps or "<a:p/>"}</p:txBody>'
     nv = '<p:cNvSpPr txBox="1"/>' if txbox else "<p:cNvSpPr/>"
-    return f'<p:sp><p:nvSpPr><p:cNvPr id="{sid}" name="{name}"/>{nv}<p:nvPr/></p:nvSpPr>{sp_pr}{tx}</p:sp>'
+    cnv = f'<p:cNvPr id="{sid}" name="{name}">{ext}</p:cNvPr>' if ext else f'<p:cNvPr id="{sid}" name="{name}"/>'
+    return f'<p:sp><p:nvSpPr>{cnv}{nv}<p:nvPr/></p:nvSpPr>{sp_pr}{tx}</p:sp>'
 
 
 def text(sid, name, box, paras, algn=None, ppr="", anchor=None, rpr="", font=None):
@@ -122,6 +123,9 @@ def content_box(x=M, cx=CW):
 # --- the style hooks (builder/style.py): every helper draws exactly rect() when the style is None ---------------
 
 PILL = 50000  # a roundRect's largest adjust value: half the shorter side, a fully rounded end
+PILL_URI = "{31A1CE44-7335-4E81-82B5-8604C1779BC8}"  # a:ext on a badge, tag or chip drawn as a pill
+PILL_NS = "urn:brokkr:pill"
+PILL_EXT = f'<a:extLst><a:ext uri="{PILL_URI}"><bp:pill xmlns:bp="{PILL_NS}"/></a:ext></a:extLst>'
 
 
 def _round(radius, box):
@@ -176,9 +180,10 @@ def bar(sid, name, box, style, fill="accent1", radius=None):
 
 
 def badge(sid, name, box, style, geom="rect", **kw):
-    """A number badge, a circle or a square with a number. A style with pills draws it fully rounded."""
+    """A number badge, a circle or a square with a number. A style with pills draws it fully rounded and marks it
+    (PILL_EXT), so deck check measures its text against the pill; a card or a panel as round is not one."""
     if style is not None and style.pills:
-        return rect(sid, name, box, geom="roundRect", av=f'<a:gd name="adj" fmla="val {PILL}"/>', **kw)
+        return rect(sid, name, box, geom="roundRect", av=f'<a:gd name="adj" fmla="val {PILL}"/>', ext=PILL_EXT, **kw)
     return rect(sid, name, box, geom=geom, **kw)
 
 

@@ -17,7 +17,8 @@
   `on="light"` and `on="dark"` pick the image for a photo.
 - `deck build` draws the logo, in its `on_dark` image, on top of a slide's picture that reaches the
   logo's spot (Image Right, Image Full).
-- `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded).
+- `deck check` refuses a text that wraps in its pill (a tag, chip or badge drawn fully rounded, which
+  the builder marks; never a card or a panel rounded as far).
 - Without a logo and layouts of its own, a package builds byte for byte as with 0.5.0.
 
 ## 0.5.0 - 2026-12-11
