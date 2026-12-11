@@ -2,9 +2,14 @@
 
 A flavor's `page` names its colors by role, each a '#hex': ground (the page), text, accent (title, first heading,
 rules under heads), muted (subtitle, caption, info), secondary (third heading, quote), panel (table head and
-total rows), rule (a table's outer lines) and rule_soft (a table's inner lines). Two roles are optional:
-heading, which colors all three heading levels instead of accent, text and secondary, and title_rule, which draws
-a rule under the doc title.
+total rows), rule (a table's outer lines) and rule_soft (a table's inner lines). The other roles are optional:
+heading, which colors all three heading levels instead of accent, text and secondary; title_rule, which draws
+a rule under the doc title; header_band, a band across the top of every page with the flavor's mark centered on
+it; eyebrow, which adds the paragraph style Eyebrow (the caption size in capitals, spaced as the style's
+eyebrow says); script, which adds the paragraph style Script subtitle (the display font at the scale's
+page_script size); table_head, the fill of the table's head row and the sheet's Table Head instead of panel;
+and table_border, which draws every line of the table, around it and between its cells, in one color. Word
+draws no shadows and the tables stay square: a style's radius and shadow are for slides.
 """
 import io
 import re
@@ -18,7 +23,7 @@ WNS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 A4 = (11906, 16838)  # twips
 MARGIN = 1418  # 2.5 cm
 PAGE_ROLES = ("ground", "text", "accent", "muted", "secondary", "panel", "rule", "rule_soft")
-OPTIONAL_PAGE_ROLES = ("heading", "title_rule")
+OPTIONAL_PAGE_ROLES = ("heading", "title_rule", "header_band", "eyebrow", "script", "table_head", "table_border")
 SHEET_FORMATS = {"Money": '#,##0.00 "€"', "Share": "0%", "Day": "DD.MM.YYYY"}
 
 
@@ -56,21 +61,76 @@ def table_style_name(spec):
     return f"{spec.title} Table"
 
 
+def _table_borders(page):
+    if "table_border" not in page:
+        return (f'<w:top w:val="single" w:sz="4" w:space="0" w:color="{_hex(page, "rule")}"/>'
+                f'<w:bottom w:val="single" w:sz="4" w:space="0" w:color="{_hex(page, "rule")}"/>'
+                f'<w:insideH w:val="single" w:sz="2" w:space="0" w:color="{_hex(page, "rule_soft")}"/>')
+    return "".join(f'<w:{side} w:val="single" w:sz="4" w:space="0" w:color="{_hex(page, "table_border")}"/>'
+                   for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
+
+
 def _table_style(spec, page):
+    head = "table_head" if "table_head" in page else "panel"
     return (f'<w:style {WNS} w:type="table" w:customStyle="1" w:styleId="{table_style_name(spec).replace(" ", "")}">'
             f'<w:name w:val="{table_style_name(spec)}"/>'
             '<w:basedOn w:val="TableNormal"/><w:uiPriority w:val="59"/><w:qFormat/><w:tblPr><w:tblBorders>'
-            f'<w:top w:val="single" w:sz="4" w:space="0" w:color="{_hex(page, "rule")}"/>'
-            f'<w:bottom w:val="single" w:sz="4" w:space="0" w:color="{_hex(page, "rule")}"/>'
-            f'<w:insideH w:val="single" w:sz="2" w:space="0" w:color="{_hex(page, "rule_soft")}"/></w:tblBorders>'
+            f'{_table_borders(page)}</w:tblBorders>'
             '<w:tblCellMar><w:top w:w="40" w:type="dxa"/><w:left w:w="100" w:type="dxa"/>'
             '<w:bottom w:w="40" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>'
             '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders>'
             f'<w:bottom w:val="single" w:sz="8" w:space="0" w:color="{_hex(page, "accent")}"/></w:tcBorders>'
-            f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, "panel")}"/></w:tcPr></w:tblStylePr>'
+            f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, head)}"/></w:tcPr></w:tblStylePr>'
             '<w:tblStylePr w:type="lastRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders>'
             f'<w:top w:val="single" w:sz="8" w:space="0" w:color="{_hex(page, "accent")}"/></w:tcBorders></w:tcPr>'
             '</w:tblStylePr></w:style>')
+
+
+def _paragraph_style(style_id, name, ppr, rpr):
+    """A custom paragraph style on Normal, followed by Normal."""
+    return (f'<w:style {WNS} w:type="paragraph" w:customStyle="1" w:styleId="{style_id}"><w:name w:val="{name}"/>'
+            f'<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>{ppr}{rpr}</w:style>')
+
+
+def _eyebrow_style(spec, page):
+    """Eyebrow: the body font at the page caption size in the eyebrow role, in capitals and spaced as the
+    style's eyebrow says (capitals and no spacing without one); w:spacing takes twentieths of a point."""
+    s, font = spec.scale, spec.fonts.body
+    eyebrow = spec.style.eyebrow if spec.style is not None else None
+    caps = "<w:caps/>" if eyebrow is None or eyebrow.caps else ""
+    twips = round(eyebrow.spacing * s.page_caption * 20) if eyebrow is not None else 0
+    spacing = f'<w:spacing w:val="{twips}"/>' if twips else ""
+    rpr = (f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>{caps}'
+           f'<w:color w:val="{_hex(page, "eyebrow")}"/>{spacing}<w:sz w:val="{s.page_caption * 2}"/>'
+           f'<w:szCs w:val="{s.page_caption * 2}"/></w:rPr>')
+    return _paragraph_style("Eyebrow", "Eyebrow", '<w:pPr><w:keepNext/><w:spacing w:before="0" w:after="60"/></w:pPr>',
+                            rpr)
+
+
+def _script_style(spec, page):
+    """Script subtitle: the display font at the scale's page_script size in the script role."""
+    font, size = spec.fonts.display, spec.scale.page_script
+    rpr = (f'<w:rPr><w:rFonts w:ascii="{font}" w:hAnsi="{font}" w:eastAsia="{font}" w:cs="{font}"/>'
+           f'<w:color w:val="{_hex(page, "script")}"/><w:sz w:val="{size * 2}"/><w:szCs w:val="{size * 2}"/></w:rPr>')
+    return _paragraph_style("Scriptsubtitle", "Script subtitle",
+                            '<w:pPr><w:keepNext/><w:spacing w:before="0" w:after="200"/></w:pPr>', rpr)
+
+
+def _header_band(d, section, page, mark):
+    """The header as a band in the header_band role across the whole width of the page, from its top edge,
+    with MARK (a picture file, or None) centered on it."""
+    import docx
+    from docx.oxml import parse_xml
+    section.header_distance = 0
+    header = section.header
+    header.is_linked_to_previous = False
+    p = header.paragraphs[0]
+    p._p.insert(0, parse_xml(
+        f'<w:pPr {WNS}><w:spacing w:before="160" w:after="160"/><w:ind w:left="-{MARGIN}" w:right="-{MARGIN}"/>'
+        f'<w:jc w:val="center"/><w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, "header_band")}"/>'
+        f'</w:pPr>'))
+    if mark is not None:
+        p.add_run().add_picture(str(mark), height=docx.shared.Cm(0.9))
 
 
 def build_doc_template(dest, spec, flavor):
@@ -109,9 +169,15 @@ def build_doc_template(dest, spec, flavor):
         for old in el.findall("w:rPr", el.nsmap):
             el.remove(old)
     styles.append(parse_xml(_table_style(spec, page)))
+    if "eyebrow" in page:
+        styles.append(parse_xml(_eyebrow_style(spec, page)))
+    if "script" in page:
+        styles.append(parse_xml(_script_style(spec, page)))
     section = d.sections[-1]
     section.page_width, section.page_height = (docx.shared.Twips(v) for v in A4)
     section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = docx.shared.Twips(MARGIN)
+    if "header_band" in page:
+        _header_band(d, section, page, flavor.mark)
     # the page itself takes the flavor's ground: a background shape, shown by the settings
     d.element.insert(0, parse_xml(f'<w:background {WNS} w:color="{_hex(page, "ground")}"/>'))
     settings = d.settings.element
@@ -166,7 +232,8 @@ def build_sheet_template(dest, spec, flavor):
     for name, size, color, bold, ground, border in (
             ("Sheet Title", 16, "accent", True, "ground", None), ("Sheet Subtitle", 13, "text", False, "ground", None),
             ("Sheet Info", 11, "muted", False, "ground", None),
-            ("Table Head", 11, "text", True, "panel", Border(bottom=Side("medium", color=c("accent")))),
+            ("Table Head", 11, "text", True, "table_head" if "table_head" in page else "panel",
+             Border(bottom=Side("medium", color=c("accent")))),
             ("Cell", 11, "text", False, "ground", None), ("Money", 11, "text", False, "ground", None),
             ("Share", 11, "text", False, "ground", None), ("Day", 11, "text", False, "ground", None),
             ("Total Row", 11, "text", True, "panel", Border(top=Side("medium", color=c("accent"))))):
