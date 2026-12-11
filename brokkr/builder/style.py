@@ -1,12 +1,16 @@
 """A package's optional style: the shapes its kit and master draw beyond brokkr's plain geometry.
 
 Spec.style is a Style or None. None draws what brokkr always drew, byte for byte. Every hook of a Style is off
-by default, so a package switches on only what it names. Colors are theme slots (bg1, tx1, bg2, tx2, accent1 to
-accent6), never a hex value, so one drawing serves every flavor; measures are EMU unless a field says otherwise.
+by default, so a package switches on only what it names. A color is a theme slot (bg1, tx1, bg2, tx2, accent1 to
+accent6), which one drawing serves every flavor with, or the name of a color of the flavor's palette
+(Flavor.palette), which each flavor resolves to its own hex (an a:srgbClr); a theme slot wins over a palette color
+of the same name. Measures are EMU unless a field says otherwise.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
+THEME_SLOTS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+               "hlink", "folHlink")
 SCRIPT_FLOOR = 24  # pt: a script line below it fills in and, in a light color, misses the large-text contrast
 
 
@@ -75,15 +79,32 @@ class Style:
     script: Optional[Script] = None
     pills: bool = False
 
-    def problems(self, slots, display):
-        """What is wrong with this style, one line each: a slot outside SLOTS, a measure out of range, a script
-        line below SCRIPT_FLOOR or without a DISPLAY font."""
-        out = []
+    def colors(self):
+        """[(field, color)] of every color the style names."""
         named = [("card_fill", self.card_fill), ("card_border", self.card_border)]
         named += [("shadow.slot", self.shadow.slot)] if self.shadow else []
         named += [("eyebrow.slot", self.eyebrow.slot)] if self.eyebrow else []
-        named += [("script.slot", self.script.slot)] if self.script and self.script.slot is not None else []
-        out += [f"style.{k} {v!r} is no theme slot of {slots}" for k, v in named if v is not None and v not in slots]
+        named += [("script.slot", self.script.slot)] if self.script else []
+        return [(k, v) for k, v in named if v is not None]
+
+    def resolved(self, palette, slots):
+        """This style for one flavor: every color that is no theme slot of SLOTS and a name of PALETTE ({name:
+        "#hex"}) replaced by its hex, which the shapes draw as an a:srgbClr. Itself when nothing changes."""
+        def hexed(v):
+            return palette[v].upper() if v is not None and v not in slots and v in palette else v
+        if all(hexed(v) == v for _, v in self.colors()):
+            return self
+        return replace(
+            self, card_fill=hexed(self.card_fill), card_border=hexed(self.card_border),
+            shadow=self.shadow and replace(self.shadow, slot=hexed(self.shadow.slot)),
+            eyebrow=self.eyebrow and replace(self.eyebrow, slot=hexed(self.eyebrow.slot)),
+            script=self.script and replace(self.script, slot=hexed(self.script.slot)))
+
+    def problems(self, slots, display, palette=()):
+        """What is wrong with this style, one line each: a color that is no theme slot of SLOTS and no name of
+        PALETTE, a measure out of range, a script line below SCRIPT_FLOOR or without a DISPLAY font."""
+        out = [f"style.{k} {v!r} is no theme slot of {slots} and no palette color of the flavor"
+               for k, v in self.colors() if v not in slots and v not in palette]
         measures = [("card_radius", self.card_radius), ("panel_radius", self.panel_radius)]
         if self.shadow:
             measures += [("shadow.blur", self.shadow.blur), ("shadow.distance", self.shadow.distance)]

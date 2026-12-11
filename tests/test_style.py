@@ -92,6 +92,16 @@ def _adj(sp):
     return geom.get("prst"), (gd.get("fmla") if gd is not None else None)
 
 
+def _color(fill):
+    """The color of an a:solidFill (or any color parent): a scheme slot's name, or #RRGGBB."""
+    scheme, rgb = fill.find(f"{A}schemeClr"), fill.find(f"{A}srgbClr")
+    return scheme.get("val") if scheme is not None else "#" + rgb.get("val")
+
+
+def _palette(flavor, name):
+    return serif.spec(styled=True).flavor(flavor).palette[name].upper()
+
+
 def _want(radius, sp):
     return f"val {min(50000, round(radius * 100000 / min(_box(sp))))}"
 
@@ -182,6 +192,63 @@ def test_a_mark_without_a_header_band_or_missing_is_refused(tmp_path):
         spec.check()
 
 
+def test_the_fixture_names_palette_colors_that_sit_in_no_theme_slot():
+    for flavor in ("paper", "ink"):
+        fl = serif.spec(styled=True).flavor(flavor)
+        for name in (STYLE.eyebrow.slot, STYLE.card_border, fl.page["eyebrow"], fl.page["table_border"]):
+            assert name not in builder.THEME_SLOTS and fl.palette[name].lower() not in {
+                v.lower() for v in fl.theme.values()}, name
+
+
+@pytest.mark.parametrize("style", [builder.Style(card_border="nowhere"),
+                                   builder.Style(eyebrow=builder.Eyebrow(slot="nowhere"))])
+def test_a_style_color_in_no_slot_and_no_palette_is_refused_in_one_line(style):
+    spec = serif.spec(styled=True)
+    spec.style = style
+    with pytest.raises(ValueError, match="'nowhere' is no theme slot .* and no palette color") as err:
+        spec.check()
+    assert "\n" not in str(err.value)
+
+
+def test_a_palette_color_a_style_names_is_hex_checked():
+    spec = serif.spec(styled=True)
+    spec.flavors[1].palette["kicker"] = "gold"
+    with pytest.raises(ValueError, match=r"palette\.kicker is a color like #RRGGBB"):
+        spec.check()
+
+
+@pytest.mark.parametrize("role", ["header_band", "eyebrow", "script", "table_head", "table_border"])
+def test_a_page_role_in_no_palette_is_refused_in_one_line(role):
+    spec = serif.spec(styled=True)
+    spec.flavors[0].page[role] = "nowhere"
+    with pytest.raises(ValueError, match=rf"page\.{role} is a color like #RRGGBB or a palette color") as err:
+        spec.check()
+    assert "\n" not in str(err.value)
+
+
+def test_a_palette_color_resolves_per_flavor_in_the_master_and_the_kit(styled):
+    for flavor in ("paper", "ink"):
+        kicker = _palette(flavor, "kicker")
+        title = _layouts(styled / flavor)["Title"]
+        eyebrow = next(sp for sp in title.iter(f"{P}sp") if _ph(sp) is not None and _ph(sp).get("idx") == EYEBROW_IDX)
+        assert _color(eyebrow.find(f".//{A}lvl1pPr/{A}defRPr/{A}solidFill")) == kicker, flavor
+        accent = _layouts(styled / flavor)["Title Accent"]
+        eyebrow = next(sp for sp in accent.iter(f"{P}sp") if _ph(sp) is not None and _ph(sp).get("idx") == EYEBROW_IDX)
+        assert _color(eyebrow.find(f".//{A}lvl1pPr/{A}defRPr/{A}solidFill")) == "bg1", flavor
+        kit = "".join(_slides(styled / flavor)[n] if isinstance(_slides(styled / flavor)[n], str) else
+                      etree.tostring(_slides(styled / flavor)[n]).decode() for n in _slides(styled / flavor))
+        assert f'srgbClr val="{kicker[1:]}"' in kit and 'schemeClr val="kicker"' not in kit, flavor
+        assert 'schemeClr val="rule_soft"' not in kit, flavor
+        assert _hex(flavor, "eyebrow") == kicker[1:]
+        assert f'w:color w:val="{kicker[1:]}"' in _style(_doc(styled / flavor), "Eyebrow"), flavor
+
+
+def test_ctx_resolves_its_style_colors_for_its_flavor():
+    ctx = builder.Ctx(serif.spec(styled=True), "ink")
+    assert ctx.style.eyebrow.slot == _palette("ink", "kicker") and ctx.style.card_border == _palette("ink", "rule_soft")
+    assert ctx.style.card_fill == STYLE.card_fill and ctx.style.shadow == STYLE.shadow  # theme slots stay
+
+
 # --- the helpers ------------------------------------------------------------------------------
 
 def test_without_a_style_the_helpers_draw_what_rect_draws():
@@ -235,7 +302,7 @@ def test_every_card_is_rounded_bordered_filled_and_shadowed(styled, flavor):
         if fill != STYLE.card_fill:
             assert fill.startswith("accent"), where
             assert {c.get("val") for c in sp.iterfind(f".//{A}rPr/{A}solidFill/{A}schemeClr")} == {"bg1"}, where
-        assert pr.find(f"{A}ln/{A}solidFill/{A}schemeClr").get("val") == STYLE.card_border, where
+        assert _color(pr.find(f"{A}ln/{A}solidFill")) == _palette(flavor, STYLE.card_border), where
         shadow = pr.find(f"{A}effectLst/{A}outerShdw")
         assert shadow is not None, where
         assert (shadow.get("blurRad"), shadow.get("dist"), shadow.get("dir")) == (
@@ -266,7 +333,7 @@ def test_the_own_composition_draws_a_pill_tag_and_an_eyebrow(styled):
     for _, sp in eyebrows:
         rpr = sp.find(f".//{A}r/{A}rPr")
         assert rpr.get("cap") == "all" and rpr.get("spc") == str(round(0.24 * 14 * 100))
-        assert rpr.find(f"{A}solidFill/{A}schemeClr").get("val") == "accent1"
+        assert _color(rpr.find(f"{A}solidFill")) == _palette("paper", STYLE.eyebrow.slot)
 
 
 def test_the_title_and_chapter_layouts_carry_an_eyebrow_above_the_title(styled):
@@ -298,7 +365,7 @@ def test_the_design_yaml_names_the_eyebrow_placeholder_beside_the_source_line(st
 
 def test_ctx_carries_the_style_and_the_eyebrow_index():
     styled_ctx, plain_ctx = builder.Ctx(serif.spec(styled=True), "paper"), builder.Ctx(serif.spec(), "paper")
-    assert styled_ctx.style is serif.STYLE and styled_ctx.EYEBROW_IDX == int(EYEBROW_IDX)
+    assert styled_ctx.style.card_radius == STYLE.card_radius and styled_ctx.EYEBROW_IDX == int(EYEBROW_IDX)
     assert plain_ctx.style is None and plain_ctx.EYEBROW_IDX is None
 
 
@@ -471,7 +538,8 @@ def _style(styles, style_id):
 
 
 def _hex(flavor, role):
-    return serif.spec(styled=True).flavor(flavor).page[role].lstrip("#").upper()
+    fl = serif.spec(styled=True).flavor(flavor)
+    return fl.palette.get(fl.page[role], fl.page[role]).lstrip("#").upper()
 
 
 def test_the_doc_template_gains_the_eyebrow_and_script_styles(styled):

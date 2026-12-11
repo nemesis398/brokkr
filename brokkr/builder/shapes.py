@@ -1,7 +1,8 @@
 """The XML pieces the master, its layouts and the kit's compositions are drawn with, in scheme colors only.
 
 Every measure is in EMU on a 16:9 slide; a size is in hundredths of a point; a color is a scheme color name
-(bg1, tx1, bg2, tx2, accent1 to accent6), so one drawing serves every flavor of every package.
+(bg1, tx1, bg2, tx2, accent1 to accent6), so one drawing serves every flavor of every package; only a style's
+palette color, resolved per flavor, comes as #RRGGBB.
 """
 import re
 
@@ -17,8 +18,15 @@ def _xfrm(x, y, cx, cy, tag="a:xfrm", extra=""):
     return f'<{tag}{extra}><a:off x="{x}" y="{y}"/><a:ext cx="{cx}" cy="{cy}"/></{tag}>'
 
 
+def _clr(color, inner=""):
+    """A color element: a scheme slot's name, or a style's palette color resolved to #RRGGBB."""
+    if color.startswith("#"):
+        return f'<a:srgbClr val="{color[1:].upper()}">{inner}</a:srgbClr>' if inner else f'<a:srgbClr val="{color[1:].upper()}"/>'
+    return f'<a:schemeClr val="{color}">{inner}</a:schemeClr>' if inner else f'<a:schemeClr val="{color}"/>'
+
+
 def _fill(color):
-    return f'<a:solidFill><a:schemeClr val="{color}"/></a:solidFill>' if color else ""
+    return f"<a:solidFill>{_clr(color)}</a:solidFill>" if color else ""
 
 
 def _latin(font):
@@ -117,10 +125,11 @@ def _rounded(radius, box):
 
 def shadow_xml(shadow):
     """The a:effectLst of an outer shadow (style.Shadow): its blur, distance and direction, its color a scheme
-    slot at its opacity."""
+    slot (or a resolved palette color) at its opacity."""
+    alpha = f'<a:alpha val="{round(shadow.alpha * 100000)}"/>'
     return (f'<a:effectLst><a:outerShdw blurRad="{shadow.blur}" dist="{shadow.distance}" '
-            f'dir="{round(shadow.direction * 60000)}" algn="t" rotWithShape="0"><a:schemeClr val="{shadow.slot}">'
-            f'<a:alpha val="{round(shadow.alpha * 100000)}"/></a:schemeClr></a:outerShdw></a:effectLst>')
+            f'dir="{round(shadow.direction * 60000)}" algn="t" rotWithShape="0">{_clr(shadow.slot, alpha)}'
+            f'</a:outerShdw></a:effectLst>')
 
 
 def card(sid, name, box, style, fill="bg2", **kw):

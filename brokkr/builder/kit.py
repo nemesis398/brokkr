@@ -5,7 +5,7 @@ caption size), so a kit slide takes at most seven elements of text.
 """
 from . import shapes
 from .master import EYEBROW_IDX
-from .style import SCRIPT_FLOOR
+from .style import SCRIPT_FLOOR, THEME_SLOTS
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
 
@@ -40,7 +40,7 @@ class Ctx:
                      (x, y, cx, cy); paras are (text, size[, bold[, scheme color]])
     text(sid, name, box, paras, algn=, ppr=, anchor=)     a rect that is a text box
     group(sid, name, children)     children's shape XML grouped under one name (what deck.py treats as a part)
-    style            the spec's Style (builder/style.py), or None
+    style            the spec's Style (builder/style.py) with its palette colors resolved for the flavor, or None
     EYEBROW_IDX      the idx of the eyebrow placeholder the title and chapter layouts carry when the style
                      has an eyebrow, else None
     card(sid, name, box, fill="bg2", **rect's keywords)    a card, the sheet a text sits on, in the style's
@@ -73,7 +73,7 @@ class Ctx:
         self.SPACED = SPACED
         self.ids = Ids()
         self.rect, self.text, self.group = rect, text, group
-        self.style = spec.style
+        self.style = spec.style.resolved(fl.palette, THEME_SLOTS) if spec.style is not None else None
         self.EYEBROW_IDX = EYEBROW_IDX if self.style is not None and self.style.eyebrow is not None else None
 
     def card(self, sid, name, box, fill="bg2", **kw):

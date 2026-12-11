@@ -23,6 +23,7 @@ the shared ones. Without them the files are what they always were, byte for byte
 Nothing here names a package, a color or a font: they all come from the Spec.
 """
 import copy
+import dataclasses
 import importlib.util
 import json
 import shutil
@@ -33,13 +34,11 @@ from typing import Callable, Optional
 
 from .kit import Ctx, build_kit, compositions  # noqa: F401  (Ctx and compositions are part of the interface)
 from .master import EYEBROW_IDX, build_master, layouts, theme_colors
-from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
+from .office import OPTIONAL_PAGE_ROLES, PAGE_ROLES, PALETTE_PAGE_ROLES, build_doc_template, build_sheet_template, table_style_name
 from .shapes import CW, H, M, W  # noqa: F401
-from .style import SCRIPT_FLOOR, Eyebrow, Script, Shadow, Style
+from .style import SCRIPT_FLOOR, THEME_SLOTS, Eyebrow, Script, Shadow, Style
 from ..package import PackageError, hex_color
 
-THEME_SLOTS = ("bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
-               "hlink", "folHlink")
 DESIGN_ROLES = ("ink", "accent", "accent_soft", "ground", "on_ground", "number_on_light", "number_on_dark")
 
 
@@ -116,7 +115,8 @@ class Flavor:
              secondary), title_rule (a rule under the doc title; none without it), header_band (a band across
              the top of every doc page, with the mark on it), eyebrow and script (the doc's Eyebrow and Script
              subtitle styles, each only with its role), table_head (the table's head row and the sheet's Table
-             Head, instead of panel) and table_border (every line of the doc table, instead of rule and rule_soft)
+             Head, instead of panel) and table_border (every line of the doc table, instead of rule and rule_soft);
+             these five (office.PALETTE_PAGE_ROLES) may name a palette color instead of a hex
     tokens   the flavor's own tokens.json content (brand.colors and whatever the package keeps there); the
              builder adds name, slide, theme, type_scale and layouts
     roles    for the default design.yaml: token color names (keys of tokens' brand.colors) for DESIGN_ROLES,
@@ -154,7 +154,7 @@ class Spec:
     design   optional design(flavor) -> design.yaml text; default: default_design(spec, flavor)
     extras   optional extras(dest, flavor): writes the package's own files (art, signature) into a flavor
     style    optional: a Style (builder/style.py), the hooks every composition and the master honor; None draws
-             brokkr's plain shapes
+             brokkr's plain shapes. Its colors are theme slots or names of every flavor's palette
     compositions   the package's own composition modules, each with compositions(ctx) as a module of
              brokkr/compositions/ has; their slides join the kit and the library after the shared ones, and a
              name a shared composition has is refused
@@ -193,7 +193,24 @@ class Spec:
             # Every theme and page color reaches an XML attribute (the theme, a style), so each passes the check
             # every color passes.
             colors = [(f"theme.{k}", fl.theme[k]) for k in THEME_SLOTS]
-            colors += [(f"page.{k}", fl.page[k]) for k in PAGE_ROLES + OPTIONAL_PAGE_ROLES if k in fl.page]
+            colors += [(f"page.{k}", fl.page[k]) for k in PAGE_ROLES + OPTIONAL_PAGE_ROLES
+                       if k in fl.page and k not in PALETTE_PAGE_ROLES]
+            for k in PALETTE_PAGE_ROLES:  # a hex, or the name of a palette color, which is checked below
+                value = fl.page.get(k)
+                if value is None or value in fl.palette:
+                    continue
+                try:
+                    hex_color(value, f"page.{k}")
+                except PackageError:
+                    raise ValueError(f"{self.name}-{fl.name}: page.{k} is a color like #RRGGBB or a palette color of "
+                                     f"the flavor, not {value!r}") from None
+            if self.style is not None:
+                problems = self.style.problems(THEME_SLOTS, self.fonts.display, fl.palette)
+                if problems:
+                    raise ValueError(f"{self.name}-{fl.name}: {problems[0]}")
+            named = [v for _, v in self.style.colors() if v not in THEME_SLOTS] if self.style is not None else []
+            named += [fl.page[k] for k in PALETTE_PAGE_ROLES if fl.page.get(k) in fl.palette]
+            colors += [(f"palette.{v}", fl.palette[v]) for v in dict.fromkeys(named)]
             for key, value in colors:
                 try:
                     hex_color(value, key)
@@ -230,10 +247,6 @@ class Spec:
         if any("script" in fl.page for fl in self.flavors) and self.scale.page_script < SCRIPT_FLOOR:
             raise ValueError(f"{self.name}: the doc's Script subtitle, {self.scale.page_script:g} pt, is below "
                              f"{SCRIPT_FLOOR} pt")
-        if self.style is not None:
-            problems = self.style.problems(THEME_SLOTS, self.fonts.display)
-            if problems:
-                raise ValueError(f"{self.name}: {problems[0]}")
         for module in self.compositions:
             if not callable(getattr(module, "compositions", None)):
                 raise ValueError(f"{self.name}: the composition module {getattr(module, '__name__', module)} has "
@@ -361,10 +374,26 @@ def build_fonts(dest, spec):
         shutil.copyfile(spec.fonts.license, out / spec.fonts.license_name)
 
 
+def for_flavor(spec, flavor):
+    """(spec, flavor) with the palette colors resolved that the style and the page roles of PALETTE_PAGE_ROLES
+    name: the style's to #RRGGBB (drawn as a:srgbClr), the page roles' to the hex the templates write. Both are
+    the objects given when nothing names a palette color."""
+    if spec.style is not None:
+        style = spec.style.resolved(flavor.palette, THEME_SLOTS)
+        if style is not spec.style:
+            spec = dataclasses.replace(spec, style=style)
+    page = {k: (flavor.palette[v] if k in PALETTE_PAGE_ROLES and v in flavor.palette else v)
+            for k, v in flavor.page.items()}
+    if page != flavor.page:
+        flavor = dataclasses.replace(flavor, page=page)
+    return spec, flavor
+
+
 def build_flavor(dest, spec, flavor):
     """Write one complete package for FLAVOR (a Flavor or its name) into DEST."""
     dest = Path(dest)
     flavor = spec.flavor(flavor) if isinstance(flavor, str) else flavor
+    spec, flavor = for_flavor(spec, flavor)
     dest.mkdir(parents=True, exist_ok=True)
     build_master(dest, spec, flavor)
     build_doc_template(dest, spec, flavor)

@@ -25,21 +25,23 @@ COLORS = {
               "theme": {"bg1": "#f7f4ee", "tx1": "#26242c", "bg2": "#ebe6dc", "tx2": "#55525e", "accent1": "#8c2f39",
                         "accent2": "#2e5f8c", "accent3": "#3e7350", "accent4": "#a0621d", "accent5": "#67498a",
                         "accent6": "#3f7a80", "hlink": "#2e5f8c", "folHlink": "#8c2f39"},
-              "secondary": "#3d3a45", "rule": "#a8a29a", "rule_soft": "#d6d0c4"},
+              "secondary": "#3d3a45", "rule": "#a8a29a", "rule_soft": "#d6d0c4", "kicker": "#7c4f2a"},
     "ink": {"dark": True,
             "theme": {"bg1": "#1b2130", "tx1": "#eeeae2", "bg2": "#283044", "tx2": "#b6b2c2", "accent1": "#e3a857",
                       "accent2": "#8db6dc", "accent3": "#9cc79e", "accent4": "#e48e78", "accent5": "#c4a7e2",
                       "accent6": "#7cc5c0", "hlink": "#8db6dc", "folHlink": "#e3a857"},
-            "secondary": "#d4d0c8", "rule": "#6b7286", "rule_soft": "#3a4258"},
+            "secondary": "#d4d0c8", "rule": "#6b7286", "rule_soft": "#3a4258", "kicker": "#e0b48c"},
 }
 # The style hooks, at made-up values: radii and the shadow in EMU, the script line at 28 pt.
 STYLE = builder.Style(card_radius=170000, panel_radius=208000,
                       shadow=builder.Shadow(slot="tx1", alpha=0.1, blur=455000, distance=190000, direction=90),
-                      card_fill="bg1", card_border="bg2", eyebrow=builder.Eyebrow(slot="accent1", spacing=0.24),
+                      card_fill="bg1", card_border="rule_soft", eyebrow=builder.Eyebrow(slot="kicker", spacing=0.24),
                       script=builder.Script(size=28, slot="accent1"), pills=True)
-# The optional page roles the style adds to a flavor, by the theme slot whose color each takes.
-STYLED_PAGE = {"header_band": "accent1", "eyebrow": "accent1", "script": "accent1", "table_head": "bg2",
-               "table_border": "bg2"}
+# The optional page roles the style adds to a flavor: a theme slot, whose color the role takes, or a palette color,
+# whose name the role keeps for the builder to resolve. The eyebrow and the card border are palette colors that sit
+# in no theme slot: kicker, which only the styled fixture has, and rule_soft.
+STYLED_PAGE = {"header_band": "accent1", "eyebrow": "kicker", "script": "accent1", "table_head": "bg2",
+               "table_border": "rule_soft"}
 ROLES = {"ink": "text", "accent": "accent", "accent_soft": "accent2", "ground": "ground", "on_ground": "text",
          "number_on_light": "accent1", "number_on_dark": "accent1", "panel": "panel", "muted": "muted"}
 
@@ -49,10 +51,10 @@ def _flavor(name, c, styled=False, mark=None):
     page = {"ground": t["bg1"], "text": t["tx1"], "accent": t["accent1"], "muted": t["tx2"],
             "secondary": c["secondary"], "panel": t["bg2"], "rule": c["rule"], "rule_soft": c["rule_soft"]}
     if styled:
-        page |= {role: t[slot] for role, slot in STYLED_PAGE.items()}
+        page |= {role: t.get(color, color) for role, color in STYLED_PAGE.items()}
     named = {"ground": t["bg1"], "text": t["tx1"], "panel": t["bg2"], "muted": t["tx2"], "accent": t["accent1"],
              **{f"accent{n}": t[f"accent{n}"] for n in range(2, 7)}, "secondary": c["secondary"],
-             "rule": c["rule"], "rule_soft": c["rule_soft"]}
+             "rule": c["rule"], "rule_soft": c["rule_soft"]} | ({"kicker": c["kicker"]} if styled else {})
     tokens = {"brand": {"name": "Serif fixture", "colors": {k: {"hex": v} for k, v in named.items()}}}
     return builder.Flavor(name=name, dark=c["dark"], theme=dict(t), page=page, tokens=tokens, roles=dict(ROLES),
                           palette=named, mark=mark if styled else None)

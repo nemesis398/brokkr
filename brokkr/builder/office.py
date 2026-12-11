@@ -24,6 +24,8 @@ A4 = (11906, 16838)  # twips
 MARGIN = 1418  # 2.5 cm
 PAGE_ROLES = ("ground", "text", "accent", "muted", "secondary", "panel", "rule", "rule_soft")
 OPTIONAL_PAGE_ROLES = ("heading", "title_rule", "header_band", "eyebrow", "script", "table_head", "table_border")
+# The page roles that may name a color of the flavor's palette instead of a hex; the builder resolves it.
+PALETTE_PAGE_ROLES = ("header_band", "eyebrow", "script", "table_head", "table_border")
 SHEET_FORMATS = {"Money": '#,##0.00 "€"', "Share": "0%", "Day": "DD.MM.YYYY"}
 
 
