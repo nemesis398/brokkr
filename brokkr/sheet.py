@@ -194,6 +194,7 @@ def _fit_to_width(ws, paper):
 # One part of a number format: a quoted text, an escaped or padded character, a fill, a bracket, or one character.
 FORMAT_PART = re.compile(r'"[^"]*"|\\.|_.|\*.|\[[^\]]*\]|.', re.S)
 DIGITS = {"0", "#", "?", ".", ","}
+DATE_CODES = set("ymdhs")
 CURRENCY = re.compile(r"\[\$([^\]-]*)(?:-[0-9A-Fa-f]+)?\]")  # [$€-407] shows the symbol, [$-407] nothing
 
 
@@ -276,6 +277,18 @@ def _in_language(fmt, language):
     return fmt if NAMED_LOCALE.match(fmt) else f"[$-{LCIDS[language]:X}]{fmt}"
 
 
+def _escape_dots(fmt):
+    """The date format FMT with its bare dots escaped (DD.MM.YYYY to DD\\.MM\\.YYYY). With a locale in force (the
+    converter's m_nLcid) the Document Builder reads a bare dot as the locale's decimal separator and prints 17.01.2027
+    as "17,01,2027"; an escaped dot is a literal. A quoted or escaped dot, a dot before a 0 (the fractions of a
+    second) and a format with no date or time code in it stay as they are."""
+    parts = FORMAT_PART.findall(fmt)
+    if not any(p.lower() in DATE_CODES for p in parts):
+        return fmt
+    return "".join("\\." if p == "." and not nxt.startswith("0") else p
+                   for p, nxt in zip(parts, parts[1:] + [""]))
+
+
 def _fill_sheet(ws, s, ground=None, paper=(None, None), language="de"):
     from openpyxl.utils import get_column_letter as L
     _fit_to_width(ws, paper)
@@ -297,6 +310,8 @@ def _fill_sheet(ws, s, ground=None, paper=(None, None), language="de"):
                 cell.number_format = fmt
             if cols[i - 1]["type"] in NUMERIC:
                 cell.number_format = _in_language(cell.number_format, language)
+            elif cols[i - 1]["type"] == "date":
+                cell.number_format = _escape_dots(cell.number_format)
     first, last = head + 1, head + len(s["rows"])
     if s["total"] and s["rows"]:
         tr = last + 1

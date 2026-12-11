@@ -373,3 +373,48 @@ def test_a_long_figure_column_is_held_at_the_most_width(tmp_path):
     out = tmp_path / "out.xlsx"
     sheet.build_xlsx(write(tmp_path, data), out)
     assert openpyxl.load_workbook(out)["Positionen"].column_dimensions["D"].width == 60
+
+
+# --- a date's dots in a sheet with a language -------------------------------------
+
+@pytest.mark.parametrize("fmt, escaped", [
+    ("DD.MM.YYYY", r"DD\.MM\.YYYY"),
+    ("D.M.YY", r"D\.M\.YY"),
+    ('DD.MM.YYYY "um" HH.MM', r'DD\.MM\.YYYY "um" HH\.MM'),
+    ("[$-407]DD.MM.YYYY;@", r"[$-407]DD\.MM\.YYYY;@"),
+    (r"DD\.MM\.YYYY", r"DD\.MM\.YYYY"),  # already escaped
+    ('DD"."MM"."YYYY', 'DD"."MM"."YYYY'),  # quoted
+    ("YYYY-MM-DD", "YYYY-MM-DD"),
+    ("HH:MM:SS.000", "HH:MM:SS.000"),  # the dot of the fractions of a second is a decimal separator
+    ("#,##0.00", "#,##0.00"),  # not a date
+    ('0.0" m."', '0.0" m."'),
+    ("General", "General"),
+])
+def test_a_dates_bare_dots_are_escaped(fmt, escaped):
+    assert sheet._escape_dots(fmt) == escaped
+
+
+def test_a_date_column_gets_its_dots_escaped_and_the_rest_stays(plain, tmp_path, monkeypatch):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["date"] = {"style": "Day", "format": "DD.MM.YYYY"}
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    ws = openpyxl.load_workbook(out)["Positionen"]
+    assert ws["C6"].number_format == r"DD\.MM\.YYYY" and ws["C7"].number_format == r"DD\.MM\.YYYY"
+    assert ws["D6"].number_format == "[$-407]" + _money(plain)  # the figures as before
+
+
+@needs_builder
+@pytest.mark.parametrize("language", ["de", "en"])
+def test_the_pdf_shows_a_date_with_dots_as_it_is_written(plain, tmp_path, monkeypatch, language):
+    styles = copy.deepcopy(plain.get("styles.sheet"))
+    styles["columns"]["date"] = {"style": "Day", "format": "DD.MM.YYYY"}
+    monkeypatch.setitem(plain.data["styles"], "sheet", styles)
+    data = copy.deepcopy(BASE)
+    data["language"] = language
+    data["sheets"][0]["rows"][0][2] = datetime.date(2027, 1, 17)
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, data), out)
+    text = _pdf_text(out, tmp_path, monkeypatch)
+    assert "17.01.2027" in text and "17,01,2027" not in text, text
