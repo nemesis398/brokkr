@@ -72,6 +72,11 @@ def _layouts(root):
                                                                "master.pptx").values()}
 
 
+def _ph(sp):
+    """The p:ph of a layout shape, or None for a drawn shape (a rule, a band)."""
+    return sp.find(f"{P}nvSpPr/{P}nvPr/{P}ph")
+
+
 def _name(sp):
     return sp.find(f"{P}nvSpPr/{P}cNvPr").get("name")
 
@@ -207,7 +212,11 @@ def test_every_card_is_rounded_bordered_filled_and_shadowed(styled, flavor):
     for where, sp in cards:
         assert _adj(sp) == ("roundRect", _want(STYLE.card_radius, sp)), where
         pr = sp.find(f"{P}spPr")
-        assert pr.find(f"{A}solidFill/{A}schemeClr").get("val") == STYLE.card_fill, where
+        fill = pr.find(f"{A}solidFill/{A}schemeClr").get("val")
+        # an accent card (a hierarchy's root) keeps its accent: its text is bg1, which card_fill would hide
+        if fill != STYLE.card_fill:
+            assert fill.startswith("accent"), where
+            assert {c.get("val") for c in sp.iterfind(f".//{A}rPr/{A}solidFill/{A}schemeClr")} == {"bg1"}, where
         assert pr.find(f"{A}ln/{A}solidFill/{A}schemeClr").get("val") == STYLE.card_border, where
         shadow = pr.find(f"{A}effectLst/{A}outerShdw")
         assert shadow is not None, where
@@ -252,7 +261,7 @@ def test_the_title_and_chapter_layouts_carry_an_eyebrow_above_the_title(styled):
         rpr = eyebrow[0].find(f".//{A}lvl1pPr/{A}defRPr")
         assert rpr.get("cap") == "all" and rpr.get("spc") == str(round(0.24 * 14 * 100)), name
         assert rpr.get("sz") == "1400", name
-        title = next(sp for sp in lay.iter(f"{P}sp") if sp.find(f".//{P}ph").get("type") in ("title", "ctrTitle"))
+        title = next(sp for sp in lay.iter(f"{P}sp") if _ph(sp) is not None and _ph(sp).get("type") in ("title", "ctrTitle"))
         ey = eyebrow[0].find(f"{P}spPr/{A}xfrm/{A}off")
         ty = title.find(f"{P}spPr/{A}xfrm/{A}off")
         ey_h = int(eyebrow[0].find(f"{P}spPr/{A}xfrm/{A}ext").get("cy"))
@@ -294,7 +303,7 @@ def test_no_display_font_run_is_below_24_pt(styled):
 def test_the_script_subtitle_takes_its_size_slot_and_the_display_font(styled):
     layouts = _layouts(styled / "paper")
     for name in TITLE_LAYOUTS:
-        sub = next(sp for sp in layouts[name].iter(f"{P}sp") if sp.find(f".//{P}ph").get("type") == "subTitle")
+        sub = next(sp for sp in layouts[name].iter(f"{P}sp") if _ph(sp) is not None and _ph(sp).get("type") == "subTitle")
         rpr = sub.find(f".//{A}lvl1pPr/{A}defRPr")
         assert rpr.get("sz") == "2800" and rpr.find(f"{A}latin").get("typeface") == serif.DISPLAY, name
         on_accent = name.endswith("Accent")
@@ -345,8 +354,8 @@ def test_every_styled_kit_composition_builds_and_checks(paper, tmp_path):
 def test_a_title_slide_fills_its_eyebrow_and_checks(paper, tmp_path):
     src, out = tmp_path / "deck.yaml", tmp_path / "deck.pptx"
     src.write_text(yaml.safe_dump({"title": "T", "mode": "show", "language": "en", "slides": [
-        {"type": "title", "claim": "A styled deck", "elements": ["Set in a script", "Über Größe"]},
-        {"type": "chapter-band", "claim": "A chapter", "elements": ["What it covers", "Kapitel"]}]},
+        {"type": "title", "claim": "A styled deck", "elements": ["Set in a script", {"text": "Über Größe", "slot": 2}]},
+        {"type": "chapter-band", "claim": "A chapter", "elements": ["What it covers", {"text": "Kapitel", "slot": 2}]}]},
         allow_unicode=True), encoding="utf-8")
     deck.build_pptx(src, out)
     assert deck.check_pptx(out) == []
