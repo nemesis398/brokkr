@@ -37,8 +37,8 @@ def contact_card(slide, ctx):
     i, M, CAP = ctx.ids, ctx.M, ctx.CAPTION_PT
     cw, ch = 5200000, 3500000
     card = ctx.group(i(), "Person", [
-        ctx.rect(i(), "Sheet", (M, TOP, cw, ch), fill="bg2"),
-        ctx.rect(i(), "Bar", (M, TOP, cw, 38100), fill="accent1"),
+        ctx.card(i(), "Sheet", (M, TOP, cw, ch)),
+        ctx.bar(i(), "Bar", (M, TOP, cw, 38100), fill="accent1"),
         ctx.rect(i(), "Portrait", (M + 300000, TOP + 330000, 1100000, 1100000), fill="accent1", geom="ellipse"),
         tk.tbox(ctx, "Name text", (M + 200000, TOP + 1700000, cw - 400000, 1500000),
                 [tk.para("[Name]", ctx.QUOTE_PT, True, "tx1", tk.spacing(before=0)),
@@ -62,8 +62,8 @@ def contact_two(slide, ctx):
     for k in range(2):
         x = M + k * (cw + GAP)
         out.append(ctx.group(i(), f"Person {k + 1}", [
-            ctx.rect(i(), "Sheet", (x, TOP, cw, ch), fill="bg2"),
-            ctx.rect(i(), "Bar", (x, TOP, cw, 38100), fill=("accent1", "accent2")[k]),
+            ctx.card(i(), "Sheet", (x, TOP, cw, ch)),
+            ctx.bar(i(), "Bar", (x, TOP, cw, 38100), fill=("accent1", "accent2")[k]),
             tk.tbox(ctx, f"Name text {k + 1}", (x + 200000, TOP + 250000, cw - 400000, 1100000),
                     [tk.para(f"[Name {k + 1}]", ctx.BODY[1], True, "tx1", tk.spacing(before=0)),
                      tk.para("[Role, organization]", CAP, False, "tx2", tk.spacing(before=4))]),
@@ -76,6 +76,8 @@ def contact_two(slide, ctx):
 
 def compositions(ctx):
     out = []
+    # With an eyebrow in the package's style, the title layouts carry its placeholder: the closing slides show it.
+    eyebrow = {ctx.EYEBROW_IDX: "[Eyebrow]"} if ctx.EYEBROW_IDX is not None else {}
     for n in (3, 4, 5):
         out.append(dict(name=f"next-steps-{n}-checklist", title=f"{WORDS[n]} next steps as a checklist",
                         tags=["next-steps"], layout="Title Only", kind="next-steps", count=n, variant=1,
@@ -87,7 +89,7 @@ def compositions(ctx):
                                                  ("accent", "on a full accent ground", "Title Accent")), 1):
         out.append(dict(name=f"closing-{suffix}", title=f"Closing slide, {label}", tags=["contact"], layout=layout,
                         kind="contact", count=0, variant=v, heading="Thank you",
-                        placeholders={1: "[Where to reach me]"}, draw=_bare))
+                        placeholders={1: "[Where to reach me]"} | eyebrow, draw=_bare))
     out.append(dict(name="contact-card", title="A contact slide for one person, with three ways to reach them",
                     tags=["contact"], layout="Title Only", kind="contact", count=1, variant=1, draw=contact_card))
     out.append(dict(name="contact-two", title="A contact slide for two people", tags=["contact"],

@@ -146,6 +146,7 @@ leave the package (`../`, an absolute path, a variable). Use only a package you 
 | `artifact.embed_fonts` | optional, `true` or `false` (default): whether `deck artifact` and `design-system` embed the fonts of `paths.fonts` in the page. Set it only for fonts whose licence lets you pass them on |
 | `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
 | `layouts.source_idx` | the placeholder idx a source line goes into |
+| `layouts.eyebrow_idx` | optional: the placeholder idx a slide's `eyebrow:` goes into; the builder writes it when the spec's style has an eyebrow |
 | `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
 | `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name scheme colors of the master (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) |
 | `sizes.*` | `strip_pt`, `strip_muted_pct`, `display_number_pt`, `bullet_scale`, `cap_height`, `top_margin` |
@@ -209,6 +210,57 @@ master and kit by writing its own Spec.
 `--renders` draws one PNG per composition into `library/renders/` through `brokkr deck render`,
 so it needs podman, the Document Builder and `pdftoppm`. A build keeps the renders that are
 there and does not make them; run `--renders` after a build that changed a composition.
+
+## A package's own look
+
+A Spec may switch on style hooks and bring compositions of its own. Without them the builder
+writes what it always wrote, byte for byte. The classes are in `brokkr/builder/style.py` and
+`brokkr/builder/__init__.py`; their docstrings hold every field.
+
+- `Spec.style` takes a `Style` or `None`. A `Style` has `card_radius` and `panel_radius` (EMU, 0
+  keeps a corner square), `shadow` (a `Shadow` under every card), `card_fill` and `card_border`,
+  `eyebrow` (an `Eyebrow`), `script` (a `Script`) and `pills` (number badges, tags and chips drawn
+  fully rounded). Every composition draws its cards, panels, bars, badges and tags through
+  `ctx.card`, `ctx.panel`, `ctx.bar`, `ctx.badge` and `ctx.tag`, which honor it.
+- `Shadow(slot, alpha, blur, distance, direction=90)`: an outer shadow, its color at an opacity
+  above 0 and at most 1, its blur and distance in EMU, its direction in degrees clockwise from the
+  right.
+- `Eyebrow(slot, spacing=0.0, caps=True)`: a short line above the title, at the caption size, its
+  letter spacing in em, set in capitals through the run's `cap="all"`. The master's title and
+  chapter layouts gain an eyebrow placeholder above the title; `ctx.eyebrow` draws one in a
+  composition.
+- `Script(size, slot=None)`: the subtitle of the title and chapter layouts in the spec's display
+  font at `size` points, refused below `SCRIPT_FLOOR` (24 pt) or without `fonts.display`.
+  `ctx.script` draws such a line in a composition under the same rule.
+- A style color (`card_fill`, `card_border`, each `slot`) is a theme slot (`bg1`, `tx1`, `bg2`,
+  `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) or the name of a color in the flavor's
+  `palette`. Each flavor resolves a palette name to its own hex, drawn as `srgbClr`; a theme slot
+  wins over a palette color of the same name, and a name a flavor's palette lacks is refused in one line.
+- `Spec.compositions` is a list of modules, each with `compositions(ctx)` as a module of
+  `brokkr/compositions/` has. Their slides join the kit and the library after the shared ones and
+  pass the same `deck check`; a name a shared composition already has is refused in one line.
+  `deck build` keeps a kit drawing only on a layout without text slots of its own: on a layout
+  with generic slots (Title, Chapter, Content) the drawing is dropped and the elements fill the
+  placeholders. A composition of its own that draws a hero slide therefore sits on Blank or
+  Title Only.
+- The doc template's optional page roles, besides `heading` and `title_rule`: `header_band` (a band
+  across the top of every page, with `Flavor.mark`, a PNG or JPEG of the package's mark, centered
+  on it), `eyebrow` and `script` (the paragraph styles `Eyebrow` and `Script subtitle`, the latter
+  at `TypeScale.page_script` points, 24 or more, in the display font), `table_head` (the table's
+  head row, and the sheet's `Table Head`) and `table_border` (every line of the doc table). Each is
+  a hex color or the name of a palette color, and each is off unless the flavor's `page` names it.
+
+A deck fills the eyebrow placeholder with one line on the slide, as it gives a source line:
+
+```yaml
+- type: chapter
+  eyebrow: Part two
+  claim: What the second part covers
+  elements: [The subtitle line]
+```
+
+The eyebrow is no element: it takes no slot, detail, icon or emphasis, and a layout without the
+placeholder refuses it in one line.
 
 ## Tests
 

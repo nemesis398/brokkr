@@ -44,7 +44,7 @@ from .officefonts import office_fonts
 from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
-SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "transition", "chart",
+SLIDE_KEYS = {"type", "claim", "elements", "notes", "library", "layout", "source", "eyebrow", "transition", "chart",
               "picture"}
 CHART_KEYS = {"categories", "series", "name"}  # a slide's chart: its data, and which chart when it has more
 SERIES_KEYS = {"name", "values"}
@@ -89,6 +89,16 @@ def _types():
 
 def _source_idx():
     return package().get("layouts.source_idx")
+
+
+def _eyebrow_idx():
+    """The placeholder a slide's eyebrow goes into, or None in a package whose layouts carry none."""
+    return package().get("layouts.eyebrow_idx", None)
+
+
+def _line_idx():
+    """The placeholders a slide's own keys fill (its source line and its eyebrow), never a slot."""
+    return {_source_idx(), _eyebrow_idx()} - {None}
 
 
 def _layouts_of(kind):
@@ -480,10 +490,10 @@ def validate(data):
             raise DeckError(f"{where}: unknown key {sorted(extra)}; sizes, colors and fonts come from the master")
         if not isinstance(s.get("type"), str):
             raise DeckError(f"{where}: type is missing")
-        for key in ("claim", "notes", "source", "layout", "library"):
+        for key in ("claim", "notes", "source", "eyebrow", "layout", "library"):
             if s.get(key) is not None and not isinstance(s[key], str):
                 raise DeckError(f"{where}: {key} is a string")
-        for key in ("claim", "notes", "source"):
+        for key in ("claim", "notes", "source", "eyebrow"):
             if s.get(key):
                 _plain(s[key], where, key)
         entry = None
@@ -515,7 +525,8 @@ def validate(data):
             "type": s["type"], "layout": layout, "claim": s.get("claim"),
             "slots": types[s["type"]][1] if own else None,
             "elements": [_element(e, f"{where}, element {i}") for i, e in enumerate(elements, 1)],
-            "notes": s.get("notes"), "source": s.get("source"), "library": s.get("library"),
+            "notes": s.get("notes"), "source": s.get("source"), "eyebrow": s.get("eyebrow"),
+            "library": s.get("library"),
             "transition": s.get("transition"),
             "chart": None if s.get("chart") is None else _chart(s["chart"], where),
             "picture": None if s.get("picture") is None else _picture(s["picture"], where),
@@ -534,7 +545,7 @@ def _ph_kind(ph):
 def _generic_slots(layout):
     skip = {"TITLE", "CENTER_TITLE", "FOOTER", "SLIDE_NUMBER", "DATE", "PICTURE"}
     phs = [ph for ph in layout.placeholders
-           if _ph_kind(ph) not in skip and ph.placeholder_format.idx != _source_idx()]
+           if _ph_kind(ph) not in skip and ph.placeholder_format.idx not in _line_idx()]
     return [ph.placeholder_format.idx for ph in sorted(phs, key=lambda p: (p.top, p.left))]
 
 
@@ -680,6 +691,13 @@ def _fill(prs, s, layout, number, deck):
             raise DeckError(f"{where}: layout {layout.name!r} has no source line")
         _write(phs[source], [(s["source"], 0)], lang)
         used.add(source)
+    if s["eyebrow"]:
+        eyebrow = _eyebrow_idx()
+        if eyebrow not in phs or _ph_kind(phs[eyebrow]) != "BODY":
+            raise DeckError(f"{where}: layout {layout.name!r} has no eyebrow placeholder; an eyebrow sits above "
+                            f"the title of a title or chapter layout in a package whose style has one")
+        _write(phs[eyebrow], [(s["eyebrow"], 0)], lang)
+        used.add(eyebrow)
 
     for ph in list(slide.placeholders):  # empty placeholders would show their prompt text
         if ph.placeholder_format.idx not in used:
@@ -1552,7 +1570,7 @@ def _kit_slots(kslide):
     panel of a layout with a side panel, by idx in reading order. On the slide they are
     the fields after the drawn ones, reached with `slot`."""
     skip = {"TITLE", "CENTER_TITLE", "FOOTER", "SLIDE_NUMBER", "DATE", "PICTURE"}
-    phs = [ph for ph in kslide.placeholders if _ph_kind(ph) not in skip and ph.placeholder_format.idx != _source_idx()
+    phs = [ph for ph in kslide.placeholders if _ph_kind(ph) not in skip and ph.placeholder_format.idx not in _line_idx()
            and ph.has_text_frame and ph.text_frame.text.strip()]
     return [ph.placeholder_format.idx for ph in sorted(phs, key=lambda ph: (ph.top, ph.left))]
 

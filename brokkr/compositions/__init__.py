@@ -53,7 +53,7 @@ OPTIONAL = ("count", "variant", "heading", "placeholders", "hidden")
 
 
 def _check(entry, module):
-    where = f"compositions/{module}.py: {entry.get('name', entry)!r}"
+    where = f"{module}: {entry.get('name', entry)!r}"
     missing = [k for k in REQUIRED if k not in entry]
     extra = sorted(set(entry) - set(REQUIRED) - set(OPTIONAL))
     if missing or extra:
@@ -67,8 +67,18 @@ def _check(entry, module):
         raise ValueError(f"{where}: draw is not callable")
 
 
-def discover(ctx):
-    """Every composition of every module here, in the kit's order. Names must be unique."""
+def _order(entries):
+    names = [e["name"] for e in entries]
+    dup = sorted({n for n in names if names.count(n) > 1})
+    if dup:
+        raise ValueError(f"composition names must be unique; twice: {dup}")
+    return sorted(entries, key=lambda e: (KINDS.index(e["kind"]), e.get("count", 0), e.get("variant", 0), e["name"]))
+
+
+def discover(ctx, own=()):
+    """Every composition of every module here, in the kit's order, then those of OWN, a package's own modules
+    (Spec.compositions) with the same compositions(ctx), in the same order among themselves. Names must be
+    unique; an own composition named like a shared one is refused."""
     entries = []
     for info in sorted(pkgutil.iter_modules(__path__), key=lambda m: m.name):
         if info.name.startswith("_"):
@@ -77,11 +87,18 @@ def discover(ctx):
         if not hasattr(module, "compositions"):
             raise ValueError(f"compositions/{info.name}.py has no compositions(ctx)")
         for entry in module.compositions(ctx):
-            _check(entry, info.name)
+            _check(entry, f"compositions/{info.name}.py")
             entries.append(dict(entry))
-    names = [e["name"] for e in entries]
-    dup = sorted({n for n in names if names.count(n) > 1})
-    if dup:
-        raise ValueError(f"composition names must be unique; twice: {dup}")
-    entries.sort(key=lambda e: (KINDS.index(e["kind"]), e.get("count", 0), e.get("variant", 0), e["name"]))
-    return entries
+    shared = _order(entries)
+    taken = {e["name"] for e in shared}
+    added = []
+    for module in own:
+        label = getattr(module, "__name__", repr(module))
+        if not callable(getattr(module, "compositions", None)):
+            raise ValueError(f"the package's composition module {label} has no compositions(ctx)")
+        for entry in module.compositions(ctx):
+            _check(entry, label)
+            if entry["name"] in taken:
+                raise ValueError(f"{label}: the composition {entry['name']!r} has the name of a shared composition")
+            added.append(dict(entry))
+    return shared + _order(added)

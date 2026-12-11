@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.5.0 - 2026-12-11
+
+- A package's own look, all optional: `Spec.style` takes a `Style` (`brokkr/builder/style.py`) with
+  rounded cards and panels, a `Shadow` under every card, a card fill and border, pill badges, tags and
+  chips, an `Eyebrow` above the titles and a `Script` subtitle in the display font, refused below 24 pt.
+  Every shared composition draws its cards, panels, bars, badges and tags through the new `ctx.card`,
+  `ctx.panel`, `ctx.bar`, `ctx.badge` and `ctx.tag`; `ctx.eyebrow` and `ctx.script` draw an eyebrow and a
+  script line. A style color is a theme slot or a color of the flavor's palette, resolved per flavor.
+- With an eyebrow in the style, the master's title and chapter layouts carry an eyebrow placeholder,
+  `design.yaml` names it as `layouts.eyebrow_idx`, and a slide fills it with the new one-line key
+  `eyebrow:`. The eyebrow is no element and takes no slot.
+- `Spec.compositions`: a package's own composition modules join the kit and the library after the shared
+  ones and pass the same `deck check`; a name clash with a shared composition is refused.
+- The doc template gains the optional page roles `header_band` (with `Flavor.mark` on it), `eyebrow`,
+  `script` (at `TypeScale.page_script`), `table_head` and `table_border`; the sheet template takes
+  `table_head` for its head row. Each may name a palette color.
+- Without a style and compositions of its own, a package builds byte for byte as with 0.4.2.
+
 ## 0.4.2 - 2026-12-10
 
 - `deck artifact` and `design-system` expand a `~` in the library index's `renders_dir`, in a render

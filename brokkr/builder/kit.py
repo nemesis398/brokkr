@@ -3,6 +3,9 @@
 A card, a step and a rule hold a text and its detail in one shape (a first paragraph at body size, the rest at
 caption size), so a kit slide takes at most seven elements of text.
 """
+from . import shapes
+from .master import EYEBROW_IDX
+from .style import SCRIPT_FLOOR, THEME_SLOTS
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
 
@@ -37,6 +40,22 @@ class Ctx:
                      (x, y, cx, cy); paras are (text, size[, bold[, scheme color]])
     text(sid, name, box, paras, algn=, ppr=, anchor=)     a rect that is a text box
     group(sid, name, children)     children's shape XML grouped under one name (what deck.py treats as a part)
+    style            the spec's Style (builder/style.py) with its palette colors resolved for the flavor, or None
+    EYEBROW_IDX      the idx of the eyebrow placeholder the title and chapter layouts carry when the style
+                     has an eyebrow, else None
+    card(sid, name, box, fill="bg2", **rect's keywords)    a card, the sheet a text sits on, in the style's
+                     radius, fill, border and shadow
+    panel(sid, name, box, fill="bg2", **rect's keywords)   a panel behind a column or a row, in the panel radius
+    bar(sid, name, box, fill="accent1", radius=None)       an accent bar on a card's edge, clear of its corners
+    badge(sid, name, box, geom="rect", **rect's keywords)  a number badge, a pill when the style says pills
+    tag(sid, name, box, **rect's keywords)                 a tag or a chip, a pill when the style says pills
+    eyebrow(sid, name, box, text, algn=, anchor=, slot=)   a text box holding an eyebrow line at the caption
+                     size, in the style's eyebrow color, capitals and spacing (slot overrides the color)
+    script(sid, name, box, text, size, algn=, slot=)       a text box holding a script line in the display font
+                     at SIZE (hundredths of a point, SCRIPT_FLOOR or more), in the style's script color, else tx1
+                     (slot overrides it); a ValueError below the floor or without fonts.display
+    Each of these draws exactly what rect() draws when the spec has no style, so a composition uses them for
+    every card, panel, badge and tag and stays the same without one.
     note()           the kit's own note shape, named Note 1, which never comes along to a deck
     add(slide, xml)  append shape XML (one or several shapes) to the slide
     content_box()    (x, y, cx, cy) of the content placeholder: the area under the title rule
@@ -54,6 +73,38 @@ class Ctx:
         self.SPACED = SPACED
         self.ids = Ids()
         self.rect, self.text, self.group = rect, text, group
+        self.style = spec.style.resolved(fl.palette, THEME_SLOTS) if spec.style is not None else None
+        self.EYEBROW_IDX = EYEBROW_IDX if self.style is not None and self.style.eyebrow is not None else None
+
+    def card(self, sid, name, box, fill="bg2", **kw):
+        return shapes.card(sid, name, box, self.style, fill=fill, **kw)
+
+    def panel(self, sid, name, box, fill="bg2", **kw):
+        return shapes.panel(sid, name, box, self.style, fill=fill, **kw)
+
+    def bar(self, sid, name, box, fill="accent1", radius=None):
+        return shapes.bar(sid, name, box, self.style, fill=fill, radius=radius)
+
+    def badge(self, sid, name, box, geom="rect", **kw):
+        return shapes.badge(sid, name, box, self.style, geom=geom, **kw)
+
+    def tag(self, sid, name, box, **kw):
+        return shapes.tag(sid, name, box, self.style, **kw)
+
+    def eyebrow(self, sid, name, box, words, algn=None, anchor=None, slot=None):
+        eyebrow = self.style.eyebrow if self.style is not None else None
+        color = slot or (eyebrow.slot if eyebrow else "tx2")
+        return text(sid, name, box, [(words, self.CAPTION_PT, False, color)], algn=algn, anchor=anchor,
+                    rpr=shapes.eyebrow_rpr(eyebrow, self.CAPTION_PT))
+
+    def script(self, sid, name, box, words, size, algn=None, slot=None):
+        if size < SCRIPT_FLOOR * 100:
+            raise ValueError(f"ctx.script: {size / 100:g} pt is below {SCRIPT_FLOOR} pt, where a script line fills in")
+        if not self.fonts.display:
+            raise ValueError("ctx.script needs the spec's display font, fonts.display")
+        script = self.style.script if self.style is not None else None
+        color = slot or (script.slot if script is not None and script.slot else "tx1")
+        return text(sid, name, box, [(words, size, False, color)], algn=algn, font=self.fonts.display)
 
     def note(self):
         return text(self.ids(), "Note 1", (M, 5900000, 8000000, 340000), [(NOTE, self.CAPTION_PT, False, "tx2")])
@@ -75,13 +126,14 @@ def compositions():
 
 
 def build_kit(dest, spec, ctx):
-    """Write kits/KIT.pptx from the registry and return the library entries, one per slide in order."""
+    """Write kits/KIT.pptx from the registry, the shared compositions and then the spec's own, and return the
+    library entries, one per slide in order."""
     from pptx import Presentation
     kit = spec.kit
     prs = Presentation(dest / "master.pptx")
     layouts = {l.name: l for l in prs.slide_masters[0].slide_layouts}
     entries = []
-    for n, comp in enumerate(compositions().discover(ctx), 1):
+    for n, comp in enumerate(compositions().discover(ctx, spec.compositions), 1):
         layout, keep = comp["layout"], comp.get("placeholders", {})
         slide = prs.slides.add_slide(layouts[layout])
         for p in list(slide.placeholders):

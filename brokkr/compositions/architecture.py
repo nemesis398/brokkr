@@ -15,8 +15,8 @@ def _layers(n):
         for k in range(n):
             y = 1900000 + k * (h + gap)
             out.append(ctx.group(i(), f"Layer {k + 1}", [
-                ctx.rect(i(), "Sheet", (M, y, CW, h), fill="bg2"),
-                ctx.rect(i(), "Bar", (M, y, 114300, h), fill=f"accent{k % 6 + 1}"),
+                ctx.card(i(), "Sheet", (M, y, CW, h)),
+                ctx.bar(i(), "Bar", (M, y, 114300, h), fill=f"accent{k % 6 + 1}"),
                 ctx.text(i(), f"Layer text {k + 1}", (M + 300000, y, CW - 500000, h),
                          titled(ctx, f"[Layer {k + 1}]", "[What it holds]"), anchor="ctr")]))
         ctx.add(slide, "".join(out) + ctx.note())

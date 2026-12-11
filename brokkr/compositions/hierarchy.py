@@ -59,8 +59,8 @@ def _person(ctx, name, box, paras, ink="tx1"):
     i = ctx.ids
     x, y, cx, cy = box
     return ctx.group(i(), name, [
-        ctx.rect(i(), "Sheet", box, fill="bg2"),
-        ctx.rect(i(), "Bar", (x, y, 38100, cy), fill="accent1"),
+        ctx.card(i(), "Sheet", box),
+        ctx.bar(i(), "Bar", (x, y, 38100, cy), fill="accent1"),
         ctx.rect(i(), "Avatar", (x + 200000, y + (cy - 500000) // 2, 500000, 500000), fill="accent1", geom="ellipse"),
         ctx.text(i(), "Person", (x + 850000, y, cx - 950000, cy), paras, anchor="ctr")])
 

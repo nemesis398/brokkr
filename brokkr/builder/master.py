@@ -7,17 +7,62 @@ dark or the light slot. Sizes come from the spec's type scale.
 import re
 from types import SimpleNamespace
 
-from .shapes import BOLD, CW, H, M, NS, W, _fill, _xfrm, content_box, ph, rect
+from .shapes import BOLD, CW, H, M, NS, W, _fill, _xfrm, content_box, eyebrow_rpr, ph, rect
 from .stable import save
 
 _IMG_W, _GAP = 5300000, 600000  # the width of a picture beside text, and of a half-width column
+EYEBROW_IDX = 16  # the eyebrow placeholder of the title and chapter layouts, when the style has an eyebrow
+_INSETS = 91440  # a text box's top and bottom insets together
+_LINE = 1.3  # a line's height over its type size, with room to spare, for a one-line placeholder's height
 
 
 def _sizes(spec):
-    """The slide sizes the layouts use, in hundredths of a point, and the display font."""
+    """The slide sizes the layouts use, in hundredths of a point, the display font, and the style's eyebrow (E)
+    and script subtitle (S), each None without one."""
     s = spec.scale
+    style = spec.style
     return SimpleNamespace(T=s.hp(s.title), B=s.hp(s.body[1]), C=s.hp(s.caption), Q=s.hp(s.quote),
-                           N=s.hp(s.number), D=spec.fonts.display)
+                           N=s.hp(s.number), D=spec.fonts.display, E=style.eyebrow if style else None,
+                           S=style.script if style else None)
+
+
+def _one_line(size):
+    """The height, EMU, of a placeholder that holds one line at SIZE hundredths of a point."""
+    return _lines(size, 1)
+
+
+def _lines(size, n):
+    """The height, EMU, of a placeholder that holds N lines at SIZE hundredths of a point."""
+    return int(n * size * _LINE * 127) + _INSETS
+
+
+def _heading(t, sid, kind, box, anchor=None, sizes=(), color=None):
+    """A title placeholder. With the style's eyebrow, an eyebrow placeholder (idx EYEBROW_IDX, the caption size,
+    capitals and spacing as the style says) sits right above the title's first line, and the title is set from
+    its top. In a box with room for the eyebrow and two title lines (a band's), the two are centered in it as a
+    block; otherwise the eyebrow sits on top of BOX and the title keeps all of it. On an accent band or ground
+    (COLOR bg1) the eyebrow takes the title's color."""
+    if t.E is None:
+        return ph(sid, "Title", kind, None, box, sizes, color=color, anchor=anchor)
+    x, y, cx, cy = box
+    h = _one_line(t.C)
+    room = cy - h - _lines(t.T, 2)
+    top = y + room // 2 if room >= 0 else y - h
+    title = (x, top + h, cx, y + cy - top - h) if room >= 0 else box
+    return (ph(80, "Eyebrow", "body", EYEBROW_IDX, (x, top, cx, h), [t.C], color=color or t.E.slot,
+               plain=True, anchor="b", rpr=eyebrow_rpr(t.E, t.C), ppr='<a:spcBef><a:spcPts val="0"/></a:spcBef>')
+            + ph(sid, "Title", kind, None, title, sizes, color=color, anchor="t"))
+
+
+def _subtitle(t, sid, box, color=None, autofit=False, font=None):
+    """A subtitle placeholder (idx 1). With the style's script subtitle: the display font at the script size,
+    in the script's slot unless COLOR (bg1 on an accent ground) is given, at least one script line high."""
+    if t.S is None:
+        return ph(sid, "Subtitle", "subTitle", 1, box, [t.B], color=color, plain=True, autofit=autofit, font=font)
+    size = int(round(t.S.size * 100))
+    x, y, cx, cy = box
+    return ph(sid, "Subtitle", "subTitle", 1, (x, y, cx, max(cy, _one_line(size))), [size],
+              color=color or t.S.slot, plain=True, autofit=autofit, font=t.D)
 
 
 def _furniture(t, left=M, right=W - M, n=90, color=None):
@@ -66,32 +111,32 @@ def _chapter(t, ground=False):
     ink = "bg1"
     if ground:
         return (rect(2, "Ground", (0, 0, W, H), fill="accent1") + rect(3, "Stripe", (0, 0, 228600, H), fill="bg1")
-                + ph(4, "Title", "title", None, (900000, 1900000, 9000000, 1250000), [t.T], color=ink, anchor="b")
-                + ph(5, "Subtitle", "subTitle", 1, (900000, 3350000, 6000000, 500000), [t.B], color=ink, plain=True,
-                     autofit=True))
+                + _heading(t, 4, "title", (900000, 1900000, 9000000, 1250000), "b", [t.T], color=ink)
+                + _subtitle(t, 5, (900000, 3350000, 6000000, 500000), color=ink, autofit=True))
     return (rect(2, "Band", (0, 1500000, W, 1900000), fill="accent1")
-            + ph(3, "Title", "title", None, (900000, 1500000, 9000000, 1900000), [t.T], color=ink, anchor="ctr")
-            + ph(4, "Subtitle", "subTitle", 1, (900000, 3700000, 6000000, 500000), [t.B], plain=True, autofit=True))
+            + _heading(t, 3, "title", (900000, 1500000, 9000000, 1900000), "ctr", [t.T], color=ink)
+            + _subtitle(t, 4, (900000, 3700000, 6000000, 500000), autofit=True))
 
 
 def layouts(spec):
     """[(name, shapes())] in the master's order. The title layouts' subtitle is the script line: it takes the
-    spec's display font when there is one."""
+    spec's display font when there is one. A style's eyebrow puts an eyebrow placeholder above the title of the
+    title and chapter layouts; its script subtitle sets their subtitles in the display font at its size."""
     t = _sizes(spec)
     return [
         ("Title", lambda: rect(2, "Rule", (M, 3150000, 914400, 38100), fill="accent1")
-         + ph(3, "Title", "ctrTitle", None, (M, 1500000, CW, 1500000), anchor="b")
-         + ph(4, "Subtitle", "subTitle", 1, (M, 3350000, CW, 900000), [t.B], plain=True, font=t.D)),
+         + _heading(t, 3, "ctrTitle", (M, 1500000, CW, 1500000), "b")
+         + _subtitle(t, 4, (M, 3350000, CW, 900000), font=t.D)),
         ("Title Band", lambda: rect(2, "Band", (0, 1300000, W, 2100000), fill="accent1")
-         + ph(3, "Title", "ctrTitle", None, (M, 1400000, CW, 1900000), [t.T], color="bg1", anchor="ctr")
-         + ph(4, "Subtitle", "subTitle", 1, (M, 3700000, CW, 900000), [t.B], plain=True, font=t.D)),
+         + _heading(t, 3, "ctrTitle", (M, 1400000, CW, 1900000), "ctr", [t.T], color="bg1")
+         + _subtitle(t, 4, (M, 3700000, CW, 900000), font=t.D)),
         ("Title Accent", lambda: rect(2, "Ground", (0, 0, W, H), fill="accent1")
          + rect(3, "Rule", (M, 3150000, 914400, 38100), fill="bg1")
-         + ph(4, "Title", "ctrTitle", None, (M, 1500000, CW, 1500000), [t.T], color="bg1", anchor="b")
-         + ph(5, "Subtitle", "subTitle", 1, (M, 3350000, CW, 900000), [t.B], color="bg1", plain=True, font=t.D)),
+         + _heading(t, 4, "ctrTitle", (M, 1500000, CW, 1500000), "b", [t.T], color="bg1")
+         + _subtitle(t, 5, (M, 3350000, CW, 900000), color="bg1", font=t.D)),
         ("Chapter", lambda: rect(2, "Stripe", (0, 0, 228600, H), fill="accent1")
-         + ph(3, "Title", "title", None, (900000, 1900000, 9000000, 1250000), anchor="b")
-         + ph(4, "Subtitle", "subTitle", 1, (900000, 3350000, 6000000, 500000), [t.B], plain=True, autofit=True)),
+         + _heading(t, 3, "title", (900000, 1900000, 9000000, 1250000), "b")
+         + _subtitle(t, 4, (900000, 3350000, 6000000, 500000), autofit=True)),
         ("Chapter Band", lambda: _chapter(t)),
         ("Chapter Accent", lambda: _chapter(t, ground=True)),
         ("Agenda", lambda: _title(t) + _rule() + "".join(
