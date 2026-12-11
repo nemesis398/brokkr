@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.2 - 2026-12-11
+
+- `sheet build` prints every worksheet one page wide and as many pages tall as it takes, on the
+  orientation and paper size of the template's first sheet; a wide table is no longer cut across pages.
+- `sheet pdf` and `sheet render` hold every worksheet, not the first only.
+- The figures follow the sheet's language: a figure column's number format names the sheet's locale
+  (`[$-407]` for German, `[$-409]` for English) unless the package's format starts with a locale of its
+  own, and the Document Builder converts in the workbook's language. A euro cell of a German sheet shows
+  "1.750,00 €" in LibreOffice and the builder's PDF, as in Excel on a German system.
+- `builder_pdf`, `write_pdf` and `render_pages` take more x2t task elements as `params`.
+
 ## 0.5.1 - 2026-12-11
 
 - `Flavor.logo` takes a `Logo` (an image for light grounds, one for accent or dark grounds, a width in
