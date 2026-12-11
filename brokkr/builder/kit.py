@@ -4,7 +4,7 @@ A card, a step and a rule hold a text and its detail in one shape (a first parag
 caption size), so a kit slide takes at most seven elements of text.
 """
 from . import shapes
-from .master import EYEBROW_IDX, GROUNDS, logo_box
+from .master import EYEBROW_IDX, GROUNDS, logo_box, logo_key
 from .style import SCRIPT_FLOOR, THEME_SLOTS
 from .shapes import CW, H, M, NS, W, content_box, group, rect, text
 from .stable import save
@@ -117,7 +117,7 @@ class Ctx:
             raise ValueError(f"ctx.logo: on={on!r} is no ground of {GROUNDS}")
         if self._logo is None:
             return ""
-        which = "on_dark" if on == "accent" or self.dark else "on_light"  # as master.logo_image picks
+        which = logo_key(self.dark, on)
         return shapes.picture(self.ids(), "Logo", logo_box(self._logo), LOGO_REF + which)
 
     def note(self):

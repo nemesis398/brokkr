@@ -75,9 +75,14 @@ def logo_box(logo):
     return (W - M - logo.width, LOGO_TOP, logo.width, cy)
 
 
+def logo_key(dark, on="ground"):
+    """Which of a Logo's images sits on a ground: ON is "ground" (the flavor's: DARK says which) or "accent"."""
+    return "on_dark" if on == "accent" or dark else "on_light"
+
+
 def logo_image(logo, dark, on="ground"):
-    """The path of the logo's image for a ground: ON is "ground" (the flavor's: DARK says which) or "accent"."""
-    return logo.on_dark if on == "accent" or dark else logo.on_light
+    """The path of the logo's image for a ground (logo_key)."""
+    return getattr(logo, logo_key(dark, on))
 
 
 def clear_of_logo(root, box):
@@ -395,12 +400,12 @@ def build_master(dest, spec, flavor):
     logo = flavor.logo
     box = logo_box(logo) if logo is not None else None
 
-    def logo_xml(part, on, user_drawn=True):
+    def logo_xml(part, on):
         """The logo's picture on PART for ON, its image related to the part; "" without a logo."""
         if logo is None:
             return ""
         rid = part.get_or_add_image_part(str(logo_image(logo, flavor.dark, on)))[1]
-        return picture(LOGO_ID, "Logo", box, rid, user_drawn=user_drawn)
+        return picture(LOGO_ID, "Logo", box, rid, user_drawn=True)
 
     if logo is not None:
         tree.append(parse_xml(f"<p:spTree {NS}>{logo_xml(master.part, 'ground')}</p:spTree>")[0])
