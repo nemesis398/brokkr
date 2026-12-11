@@ -174,8 +174,22 @@ def _lay_ground(ws, ground, used):
     ws.column_dimensions[L(used + 1)] = rest
 
 
-def _fill_sheet(ws, s, ground=None):
+def _paper(wb):
+    """The orientation and paper size the template's first sheet prints on (None where it names none)."""
+    setup = wb.worksheets[0].page_setup
+    return setup.orientation, setup.paperSize
+
+
+def _fit_to_width(ws, paper):
+    """Print WS one page wide and as many pages tall as it takes, on the template's PAPER."""
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.page_setup.orientation, ws.page_setup.paperSize = paper
+
+
+def _fill_sheet(ws, s, ground=None, paper=(None, None)):
     from openpyxl.utils import get_column_letter as L
+    _fit_to_width(ws, paper)
     row = 1
     for key in ("title", "subtitle", "info"):
         if s[key]:
@@ -225,12 +239,12 @@ def build_xlsx(sheet: Path, out: Path) -> None:
     if missing:
         raise SheetError(f"styles.sheet names {missing}, which the sheet template does not hold")
     wb.template = False
-    ground = _ground(wb)
+    ground, paper = _ground(wb), _paper(wb)
     for ws in list(wb.worksheets):
         wb.remove(ws)
     wb.defined_names.clear()
     for s in data["sheets"]:
-        _fill_sheet(wb.create_sheet(s["name"]), s, ground)
+        _fill_sheet(wb.create_sheet(s["name"]), s, ground, paper)
     wb.properties.title = data["title"]
     wb.properties.language = LANGUAGES[data["language"]]
     out.parent.mkdir(parents=True, exist_ok=True)

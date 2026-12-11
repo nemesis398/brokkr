@@ -217,3 +217,29 @@ def test_a_template_that_grounds_every_column_grounds_every_column_of_each_sheet
 def test_a_template_without_a_ground_leaves_the_columns_as_they_were(built):
     wb = openpyxl.load_workbook(built)
     assert _default_styles(wb["Positionen"]) == {} and _default_styles(wb["Notizen"]) == {}
+
+
+# --- the page setup -------------------------------------------------------------
+
+def _fits_one_page_wide(ws):
+    return (ws.sheet_properties.pageSetUpPr.fitToPage, ws.page_setup.fitToWidth, ws.page_setup.fitToHeight) == (True, 1, 0)
+
+
+def test_every_sheet_prints_one_page_wide(built):
+    wb = openpyxl.load_workbook(built)
+    assert all(_fits_one_page_wide(ws) for ws in wb)
+    assert {ws.page_setup.orientation for ws in wb} <= {None, "portrait", "default"}
+
+
+def test_a_landscape_template_prints_each_sheet_landscape(plain, tmp_path, monkeypatch):
+    wb = openpyxl.load_workbook(plain.file("sheet_template"))
+    wb.worksheets[0].page_setup.orientation = "landscape"
+    wb.worksheets[0].page_setup.paperSize = wb.worksheets[0].PAPERSIZE_A3
+    path = tmp_path / "landscape.xltx"
+    wb.save(path)
+    monkeypatch.setitem(plain.data["paths"], "sheet_template", str(path))
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, BASE), out)
+    wb = openpyxl.load_workbook(out)
+    assert [(ws.page_setup.orientation, ws.page_setup.paperSize) for ws in wb] == [("landscape", 8)] * 2
+    assert all(_fits_one_page_wide(ws) for ws in wb)
