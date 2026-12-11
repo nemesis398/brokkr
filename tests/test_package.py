@@ -315,3 +315,10 @@ def test_a_manifest_with_bad_yaml_is_refused_in_one_line(tmp_path):
     with pytest.raises(pk.PackageError, match="not valid YAML: line") as e:
         pk.load(tmp_path)
     assert "\n" not in str(e.value)
+
+
+def test_every_language_has_its_locale_id():
+    """A sheet shows its figures in its language's Windows locale id: a language without one cannot be added."""
+    assert set(pk.LCIDS) == set(pk.LANGUAGES)
+    assert all(isinstance(v, int) and 0 < v <= 0xFFFF for v in pk.LCIDS.values())
+    assert (pk.LCIDS["de"], pk.LCIDS["en"]) == (0x0407, 0x0409)

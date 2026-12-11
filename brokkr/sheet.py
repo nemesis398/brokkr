@@ -20,7 +20,7 @@ from pathlib import Path
 from .deck import LANGUAGES, SHEET_FONT_SLOTS, package, read_source, token_colors, write_pdf
 from .doc import BUILDER_DIR, UNKNOWN, render_pages  # noqa: F401
 from .doc import _text as _doc_text
-from .package import SHEET_COLUMNS, SHEET_STYLES
+from .package import LCIDS, SHEET_COLUMNS, SHEET_STYLES
 
 SHEET_KEYS = {"name", "title", "subtitle", "info", "columns", "rows", "total"}
 BOOK_KEYS = {"title", "language", "sheets"}
@@ -28,10 +28,9 @@ COLUMN_KEYS = {"name", "type", "width"}
 TYPES = SHEET_COLUMNS  # each takes its cell style and number format from styles.sheet.columns
 NUMERIC = {"int", "number", "euro", "percent"}
 BAD_SHEET_CHARS = re.compile(r"[\[\]:*?/\\]")
-# A sheet's language as a Windows locale id. The figures need it twice: LibreOffice reads the separators from
-# the locale a number format names ([$-407]...), and x2t from the locale its task names (m_nLcid), ignoring the
-# format's; Excel takes them from the system either way. The workbook's language property moves neither.
-LCIDS = {"de": 0x0407, "en": 0x0409}
+# A sheet's language as a Windows locale id (package.LCIDS). The figures need it twice: LibreOffice reads the
+# separators from the locale a number format names ([$-407]...), and x2t from the locale its task names (m_nLcid),
+# ignoring the format's; Excel takes them from the system either way. The workbook's language property moves neither.
 NAMED_LOCALE = re.compile(r"\[\$-[0-9A-Fa-f]+\]")
 
 
