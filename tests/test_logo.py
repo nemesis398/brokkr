@@ -263,6 +263,25 @@ def test_a_deck_on_the_logo_layouts_and_the_cover_checks(paper, tmp_path):
     assert [s.name for s in prs.slides[2].shapes if s.name == "Logo"] == ["Logo"]
 
 
+def _on_top(slide):
+    shapes = list(slide.shapes)
+    furniture = [i for i, s in enumerate(shapes) if s.is_placeholder and _kind(s) in ("sldNum", "ftr", "dt")]
+    drawing = [i for i, s in enumerate(shapes) if not s.is_placeholder]
+    return furniture, drawing
+
+
+def test_a_slides_footer_and_number_sit_on_top_of_the_kit_drawing(paper, tmp_path):
+    cover = {"type": "cover", "library": _ref(paper, "serif-cover"), "elements": ["A line on the cover"]}
+    ref = _ref(paper, "serif-offer-cards")
+    offer = {"type": "title-only", "layout": "Title Only", "claim": "Two offers", "library": ref,
+             "elements": [{"text": f"Text {f['n']}", "slot": f["n"]} for f in deck.kit_fields(ref)]}
+    for slide in Presentation(_deck(tmp_path, cover, offer)).slides:
+        furniture, drawing = _on_top(slide)
+        assert furniture and drawing
+        assert min(furniture) > max(drawing)
+    assert len(furniture) == 2  # the Title Only slide: footer and number
+
+
 # --- the pill check ------------------------------------------------------------------------------
 
 def _offer(paper, tmp_path, tag):
