@@ -70,8 +70,12 @@ def _table_borders(page):
                    for side in ("top", "left", "bottom", "right", "insideH", "insideV"))
 
 
+def _head_role(page):
+    """The page role of a table's head row: table_head when the flavor names it, else panel."""
+    return "table_head" if "table_head" in page else "panel"
+
+
 def _table_style(spec, page):
-    head = "table_head" if "table_head" in page else "panel"
     return (f'<w:style {WNS} w:type="table" w:customStyle="1" w:styleId="{table_style_name(spec).replace(" ", "")}">'
             f'<w:name w:val="{table_style_name(spec)}"/>'
             '<w:basedOn w:val="TableNormal"/><w:uiPriority w:val="59"/><w:qFormat/><w:tblPr><w:tblBorders>'
@@ -80,7 +84,7 @@ def _table_style(spec, page):
             '<w:bottom w:w="40" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr>'
             '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders>'
             f'<w:bottom w:val="single" w:sz="8" w:space="0" w:color="{_hex(page, "accent")}"/></w:tcBorders>'
-            f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, head)}"/></w:tcPr></w:tblStylePr>'
+            f'<w:shd w:val="clear" w:color="auto" w:fill="{_hex(page, _head_role(page))}"/></w:tcPr></w:tblStylePr>'
             '<w:tblStylePr w:type="lastRow"><w:rPr><w:b/><w:bCs/></w:rPr><w:tcPr><w:tcBorders>'
             f'<w:top w:val="single" w:sz="8" w:space="0" w:color="{_hex(page, "accent")}"/></w:tcBorders></w:tcPr>'
             '</w:tblStylePr></w:style>')
@@ -116,7 +120,7 @@ def _script_style(spec, page):
                             '<w:pPr><w:keepNext/><w:spacing w:before="0" w:after="200"/></w:pPr>', rpr)
 
 
-def _header_band(d, section, page, mark):
+def _header_band(section, page, mark):
     """The header as a band in the header_band role across the whole width of the page, from its top edge,
     with MARK (a picture file, or None) centered on it."""
     import docx
@@ -177,7 +181,7 @@ def build_doc_template(dest, spec, flavor):
     section.page_width, section.page_height = (docx.shared.Twips(v) for v in A4)
     section.left_margin = section.right_margin = section.top_margin = section.bottom_margin = docx.shared.Twips(MARGIN)
     if "header_band" in page:
-        _header_band(d, section, page, flavor.mark)
+        _header_band(section, page, flavor.mark)
     # the page itself takes the flavor's ground: a background shape, shown by the settings
     d.element.insert(0, parse_xml(f'<w:background {WNS} w:color="{_hex(page, "ground")}"/>'))
     settings = d.settings.element
@@ -232,7 +236,7 @@ def build_sheet_template(dest, spec, flavor):
     for name, size, color, bold, ground, border in (
             ("Sheet Title", 16, "accent", True, "ground", None), ("Sheet Subtitle", 13, "text", False, "ground", None),
             ("Sheet Info", 11, "muted", False, "ground", None),
-            ("Table Head", 11, "text", True, "table_head" if "table_head" in page else "panel",
+            ("Table Head", 11, "text", True, _head_role(page),
              Border(bottom=Side("medium", color=c("accent")))),
             ("Cell", 11, "text", False, "ground", None), ("Money", 11, "text", False, "ground", None),
             ("Share", 11, "text", False, "ground", None), ("Day", 11, "text", False, "ground", None),
