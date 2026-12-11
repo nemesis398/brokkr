@@ -556,3 +556,151 @@ def test_morph_test_refuses_a_flag_without_its_value_in_one_line(tmp_path, flag)
                        cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True, timeout=60)
     assert r.returncode != 0 and "Traceback" not in r.stderr
     assert flag in r.stderr and len(r.stderr.strip().splitlines()) == 1
+
+
+# --- a "~" in a manifest or index path --------------------------------------------
+
+def _home(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    return home
+
+
+def _edit_index(root, edit):
+    index = root / "library" / "index.json"
+    data = json.loads(index.read_text(encoding="utf-8"))
+    edit(data)
+    index.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def test_a_tilde_in_the_renders_dir_is_the_home_folder(pkg_dir, tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    shutil.move(str(pkg_dir / "library" / "renders"), str(home / "lib-renders"))
+    _edit_index(pkg_dir, lambda d: d.update(renders_dir="~/lib-renders"))
+    uri = "data:image/png;base64," + base64.b64encode(png_bytes("#ff0000")).decode()
+    assert uri in artifact.deck_page(load(pkg_dir), deck_file(tmp_path))
+    assert uri in artifact.design_page(load(pkg_dir))
+
+
+def test_a_tilde_in_a_render_entry_is_the_home_folder_too(pkg_dir, tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    shutil.copytree(pkg_dir / "library" / "renders", home / "r")
+
+    def edit(d):
+        for e in d["slides"]:
+            if e.get("render"):
+                e["render"] = "~/r/" + e["render"]
+    _edit_index(pkg_dir, edit)
+    uri = "data:image/png;base64," + base64.b64encode(png_bytes("#ff0000")).decode()
+    assert uri in artifact.design_page(load(pkg_dir))
+
+
+def test_a_tilde_in_a_pictogram_file_is_the_home_folder(plain, pkg_dir, tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    shutil.copytree(pkg_dir / "library" / "pictograms", home / "pics")
+    index = pkg_dir / "library" / "pictograms" / "index.json"
+    data = json.loads(index.read_text(encoding="utf-8"))
+    for e in data["pictograms"]:
+        e["file"] = "~/pics/" + e["file"]
+    index.write_text(json.dumps(data), encoding="utf-8")
+    pkg = load(pkg_dir)
+    assert all(p == home / "pics" / p.name for v in pkg.pictograms.values() for p in v.values())
+
+
+def test_a_tilde_in_the_manifest_paths_is_the_home_folder(plain, pkg_dir, tmp_path, monkeypatch):
+    home = _home(tmp_path, monkeypatch)
+    shutil.copytree(pkg_dir / "library", home / "lib")
+    pkg = edit_manifest(pkg_dir, paths__library_index="~/lib/index.json",
+                        paths__pictograms_index="~/lib/pictograms/index.json")
+    assert pkg.file("library_index") == home / "lib" / "index.json"
+    assert pkg.file("pictograms_index") == home / "lib" / "pictograms" / "index.json"
+
+
+# --- design-system --sample ---------------------------------------------------------
+
+def _all_rendered(root):
+    """Every entry of the library index gets its own render, and a tag the pages group by."""
+    renders = root / "library" / "renders"
+
+    def edit(d):
+        d["renders_dir"] = "renders"
+        for n, e in enumerate(d["slides"]):
+            e["tags"] = ["alpha"] if n < 4 else ["beta"]
+            e["render"] = f"{e['kit']}/s{e['slide']}.png"
+            (renders / e["kit"]).mkdir(parents=True, exist_ok=True)
+            (renders / e["kit"] / f"s{e['slide']}.png").write_bytes(png_bytes(f"#{n + 1:02x}{n * 7 % 256:02x}00"))
+    _edit_index(root, edit)
+    return load(root)
+
+
+def _tag(page, name):
+    return re.search(rf'<section class="tag" id="tag-{name}".*?</section>', page, re.S).group(0)
+
+
+def test_a_sample_shows_that_many_renders_per_tag_and_names_the_rest(pkg_dir):
+    pkg = _all_rendered(pkg_dir)
+    full, sampled = artifact.design_page(pkg), artifact.design_page(pkg, sample=2)
+    assert len(sampled) < len(full)
+    for tag in ("alpha", "beta"):
+        assert _tag(full, tag).count("<img") > 2
+        group = _tag(sampled, tag)
+        assert group.count("<img") == 2
+        assert "of" in group and "shown" in group
+    omitted = [r for r in pkg.library if f'id="kit-{artifact.slug(r)}"' not in sampled]
+    assert omitted and all(f"<code>{r}</code>" in sampled for r in omitted)  # named, not drawn
+    assert "data:image/png" in sampled and sampled.count("<section class=\"tag\"") == full.count("<section class=\"tag\"")
+
+
+def test_a_sample_larger_than_a_tag_changes_nothing(pkg_dir):
+    pkg = _all_rendered(pkg_dir)
+    assert artifact.design_page(pkg, sample=99) == artifact.design_page(pkg)
+
+
+def test_a_sample_keeps_the_compositions_without_a_render(pkg_dir):
+    pkg = load(pkg_dir)  # one render in the whole library
+    assert artifact.design_page(pkg, sample=1).count("no render in the library index") == \
+        artifact.design_page(pkg).count("no render in the library index")
+
+
+def test_the_layouts_show_no_more_renders_than_the_sample(pkg_dir):
+    pkg = _all_rendered(pkg_dir)
+    one = artifact.design_page(pkg, sample=1)
+    assert re.findall(r'<article class="layout".*?</article>', one, re.S) and all(
+        a.count("<img") <= 1 for a in re.findall(r'<article class="layout".*?</article>', one, re.S))
+
+
+@pytest.mark.parametrize("bad", [0, -1, "2", 1.5, True])
+def test_a_sample_that_is_no_positive_number_is_refused(pkg_dir, bad):
+    with pytest.raises(PackageError, match="sample"):
+        artifact.design_page(load(pkg_dir), sample=bad)
+
+
+def test_cli_takes_a_sample(pkg_dir, tmp_path):
+    _all_rendered(pkg_dir)
+    full, small = tmp_path / "full.html", tmp_path / "small.html"
+    assert main(["design-system", "--package", str(pkg_dir), str(full)]) == 0
+    assert main(["design-system", "--package", str(pkg_dir), "--sample", "1", str(small)]) == 0
+    assert small.stat().st_size < full.stat().st_size
+    assert _tag(small.read_text(encoding="utf-8"), "alpha").count("<img") == 1
+
+
+@pytest.mark.parametrize("value", ["0", "-2", "many"])
+def test_cli_refuses_a_sample_that_is_no_positive_number_in_one_line(pkg_dir, tmp_path, value, capsys):
+    with pytest.raises(SystemExit) as e:
+        main(["design-system", "--package", str(pkg_dir), "--sample", value, str(tmp_path / "x.html")])
+    assert e.value.code != 0
+    assert "sample" in capsys.readouterr().err
+
+
+def test_a_tag_an_entry_repeats_is_counted_once(pkg_dir):
+    """`tags: [a, a]` listed the entry twice, so a sample drew nothing of it but said it showed one of two."""
+    root = pkg_dir
+    _all_rendered(root)
+
+    def edit(d):
+        d["slides"][0]["tags"] = ["alpha", "alpha"]
+    _edit_index(root, edit)
+    page = artifact.design_page(load(root), sample=1)
+    group = _tag(page, "alpha")
+    assert group.count("<img") == 1 and "1 of 4 compositions shown" in group

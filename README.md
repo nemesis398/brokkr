@@ -26,7 +26,7 @@ python3 -m brokkr doc build   --package DIR doc.yaml out.docx      # and check, 
 python3 -m brokkr sheet build --package DIR sheet.yaml out.xlsx    # and check, render
 python3 -m brokkr deck pdf    --package DIR out.pptx out.pdf       # and doc, sheet: a PDF
 python3 -m brokkr deck artifact --package DIR deck.yaml out.html   # the deck as one HTML page
-python3 -m brokkr design-system --package DIR out.html             # the package's design system
+python3 -m brokkr design-system --package DIR [--sample N] out.html  # the package's design system
 python3 -m brokkr palette     --package DIR [--out FILE]
 python3 -m brokkr icons       --package DIR [--set web,pwa,android,ios] art.svg out_dir/
 python3 -m brokkr signature   --package DIR person.yaml out_dir/
@@ -51,12 +51,17 @@ and wins. The first line says the page is generated; change `deck.yaml` and writ
 `design-system` writes the package's design system the same way, as one page: the colors with name,
 hex and role, the type scale set in the package's fonts, the layouts with their placeholders and
 renders, the kit compositions by tag with their renders, and the diagram palette and the
-signature when the package has them.
+signature when the package has them. `--sample N` draws at most N renders per tag (and per layout)
+and names the compositions it leaves out, for a library whose renders would make a page of hundreds of
+megabytes. A `~` in the library index's `renders_dir`, in a render entry or in a pictogram `file` is the
+home folder, as in `paths:`.
 
 `pdf` turns a pptx, docx or xlsx into a PDF (a deck: one page per slide) and refuses one
-that has no page or lacks a font: every font the tokens name for a deck, the heading and body font
-(the theme's `major` and `minor`) for a docx and the body font (`minor`) for an xlsx; it needs
-`pdfinfo` and `pdffonts` (poppler).
+that has no page or lacks a font: every font the tokens name for a deck, the fonts the styles of a docx or xlsx
+name (a docx's: those of the styles its body uses, a theme slot resolved through its theme; an xlsx's: those of
+the cells that hold a value), so a template made by hand passes with its own font. A file that names no font
+is checked against the tokens' heading and body font (`major`, `minor`) for a docx and body font (`minor`) for
+an xlsx, or every font the tokens name; it needs `pdfinfo` and `pdffonts` (poppler).
 
 `palette` writes the `diagram:` section as the flat JSON profile the diagram skill reads,
 by default to `diagram-profiles/<name>.json` in the package.

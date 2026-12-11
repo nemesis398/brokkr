@@ -40,6 +40,7 @@ import yaml
 
 from . import code as codelib
 from . import morph_test
+from .officefonts import office_fonts
 from .package import LANGUAGES, PackageError, discover, yaml_problem  # noqa: F401  (PackageError: lint.py reads deck.PackageError)
 
 DECK_KEYS = {"title", "mode", "language", "footer", "slides"}
@@ -2506,21 +2507,22 @@ def pdf_fonts(pdf: Path, error=DeckError) -> set:
     return embedded
 
 
-def check_pdf(pdf: Path, error=DeckError, slides=None, slots=None) -> None:
-    """The page count (the slides, or at least one) and the tokens' fonts, embedded (for a doc or sheet the fonts
-    `token_fonts` finds for the theme `slots` its template uses); `error` names what fails."""
+def check_pdf(pdf: Path, error=DeckError, slides=None, slots=None, fonts=None) -> None:
+    """The page count (the slides, or at least one) and the fonts, embedded: `fonts`, the ones a doc or sheet's
+    styles name, when it has any; else the tokens' (for a doc or sheet the fonts `token_fonts` finds for the
+    theme `slots` its template uses); `error` names what fails."""
     pages = pdf_pages(pdf, error)
     if slides is not None and pages != slides:
         raise error(f"the PDF has {pages} pages for {slides} slides")
     if pages < 1:
         raise error("the PDF has no page")
-    wanted = token_fonts(slots)
+    wanted = list(fonts) if fonts else token_fonts(slots)
     if wanted:
         embedded = pdf_fonts(pdf, error)
         missing = [f for f in wanted if not any(_font_key(f) in e for e in embedded)]
         if missing:
             raise error("the PDF does not embed the font " + ", ".join(repr(f) for f in missing)
-                        + " the package's tokens name")
+                        + (" the file's styles name" if fonts else " the package's tokens name"))
 
 
 def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None, slots=None) -> Path:
@@ -2528,7 +2530,7 @@ def write_pdf(src: Path, fmt: str, out_pdf: Path, error=DeckError, slides=None, 
     out_pdf = Path(out_pdf)
     with tempfile.TemporaryDirectory(prefix="brokkr-pdfcheck-") as t:
         tmp = builder_pdf(src, fmt, Path(t) / "out.pdf", error)
-        check_pdf(tmp, error, slides, slots)
+        check_pdf(tmp, error, slides, slots, office_fonts(src, fmt))
         out_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(tmp, out_pdf)
     return out_pdf
