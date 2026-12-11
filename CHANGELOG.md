@@ -9,6 +9,9 @@
   (`[$-407]` for German, `[$-409]` for English) unless the package's format starts with a locale of its
   own, and the Document Builder converts in the workbook's language. A euro cell of a German sheet shows
   "1.750,00 €" in LibreOffice and the builder's PDF, as in Excel on a German system.
+- A figure column without a set width is as wide as its widest figure as its number format shows it
+  (decimals, thousands separators, minus, percent and the texts around it), the header and the bold total
+  among them, plus 3, held to 10 to 60 characters; a 4-digit euro total no longer prints as "####".
 - `builder_pdf`, `write_pdf` and `render_pages` take more x2t task elements as `params`.
 
 ## 0.5.1 - 2026-12-11

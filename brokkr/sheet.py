@@ -192,6 +192,85 @@ def _fit_to_width(ws, paper):
     ws.page_setup.orientation, ws.page_setup.paperSize = paper
 
 
+# One part of a number format: a quoted text, an escaped or padded character, a fill, a bracket, or one character.
+FORMAT_PART = re.compile(r'"[^"]*"|\\.|_.|\*.|\[[^\]]*\]|.', re.S)
+DIGITS = {"0", "#", "?", ".", ","}
+CURRENCY = re.compile(r"\[\$([^\]-]*)(?:-[0-9A-Fa-f]+)?\]")  # [$€-407] shows the symbol, [$-407] nothing
+
+
+def _sections(fmt):
+    """The sections of the number format FMT (positive; negative; zero; text), split where no quote or bracket holds
+    the semicolon."""
+    out, cur = [], ""
+    for part in FORMAT_PART.findall(fmt):
+        if part == ";":
+            out.append(cur)
+            cur = ""
+        else:
+            cur += part
+    return out + [cur]
+
+
+def _shown(value, fmt):
+    """The figure VALUE as the number format FMT shows it (decimals, thousands separators, minus, percent, the
+    texts around it), with English separators: a German sheet shows as many characters. It sizes a column."""
+    sections = _sections(fmt)
+    section = sections[0]
+    sign = "-" if value < 0 else ""
+    if value < 0 and len(sections) > 1 and sections[1].strip():
+        section, sign = sections[1], ""  # the negative section shows its own minus or brackets
+    elif value == 0 and len(sections) > 2 and sections[2].strip():
+        section = sections[2]
+    if re.sub(r"\[[^\]]*\]", "", section).strip().lower() == "general":
+        return sign + f"{abs(value):.10g}"
+    before, digits, after = "", "", ""
+    for part in FORMAT_PART.findall(section):
+        if part in DIGITS and not after:
+            digits += part
+            continue
+        if part.startswith('"'):
+            text = part[1:-1]
+        elif part.startswith("\\"):
+            text = part[1]
+        elif part.startswith("_"):
+            text = " "  # room as wide as the character, which is about one
+        elif part.startswith("*"):
+            text = ""
+        elif part.startswith("["):
+            m = CURRENCY.fullmatch(part)
+            text = m.group(1) if m else ""  # a color or a condition shows nothing
+        else:
+            text = part
+        if digits:
+            after += text
+        else:
+            before += text
+    figure = abs(value) * 100 ** (before + after).count("%")
+    whole, _, decimals = digits.partition(".")
+    figure /= 1000 ** (len(whole) - len(whole.rstrip(",")))  # a comma after the digits counts in thousands
+    grouped = "," in whole.rstrip(",")
+    places = sum(ch in "0#?" for ch in decimals)
+    number = f"{figure:{',' if grouped else ''}.{places}f}" if digits else ""
+    return sign + before + number + after
+
+
+def _width(ws, s, i, first):
+    """Column I's width in characters: its widest text, or for a figure column its widest figure as its format shows
+    it, the header and the total's sum (one more for its bold) among them, plus 3 of room, held to 10 to 60."""
+    col = s["columns"][i - 1]
+    shown = [len(col["name"])]
+    if col["type"] in NUMERIC:
+        values = [r[i - 1] for r in s["rows"] if r[i - 1] is not None]
+        if values:
+            fmt = ws.cell(first, i).number_format  # every figure of a column takes the column's format
+            shown += [len(_shown(v, fmt)) for v in values]
+            if col["name"] in s["total"]:
+                shown.append(len(_shown(sum(values), fmt)) + 1)
+    else:
+        shown += [len(r[i - 1]) for r in s["rows"] if isinstance(r[i - 1], str)]
+    return min(max(max(shown) + 3, 10), 60)
+
+
 def _in_language(fmt, language):
     """The number format FMT in the locale of LANGUAGE, unless it names a locale of its own at its start."""
     return fmt if NAMED_LOCALE.match(fmt) else f"[$-{LCIDS[language]:X}]{fmt}"
@@ -209,8 +288,6 @@ def _fill_sheet(ws, s, ground=None, paper=(None, None), language="de"):
     cols = s["columns"]
     for i, c in enumerate(cols, 1):
         _put(ws, head, i, c["name"]).style = _style("head")
-        longest = max([len(c["name"])] + [len(str(r[i - 1])) for r in s["rows"] if isinstance(r[i - 1], str)])
-        ws.column_dimensions[L(i)].width = c["width"] or min(max(longest + 3, 10), 60)
     for n, r in enumerate(s["rows"], head + 1):
         for i, v in enumerate(r, 1):
             style, fmt = _column_style(cols[i - 1]["type"])
@@ -232,6 +309,8 @@ def _fill_sheet(ws, s, ground=None, paper=(None, None), language="de"):
                 cell.number_format = ws.cell(last, i).number_format if last >= first else "General"
             elif i == label:
                 cell.value = _style("total_label")
+    for i, c in enumerate(cols, 1):
+        ws.column_dimensions[L(i)].width = c["width"] or _width(ws, s, i, first)
     if s["rows"]:
         ws.auto_filter.ref = f"A{head}:{L(len(cols))}{last}"
     ws.freeze_panes = f"A{head + 1}"

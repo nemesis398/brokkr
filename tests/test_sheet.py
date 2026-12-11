@@ -312,9 +312,41 @@ def test_the_converter_runs_in_the_workbooks_language(built, tmp_path):
 @pytest.mark.parametrize("language, figures", [("de", ["2.000,00", "2.800,00", "50%"]),
                                                ("en", ["2,000.00", "2,800.00", "50%"])])
 def test_the_pdf_shows_the_figures_in_the_sheets_language(tmp_path, monkeypatch, language, figures):
-    data = copy.deepcopy(dict(BASE, language=language))
-    data["sheets"][0]["columns"][3]["width"] = 16  # room for the money format
     out = tmp_path / "out.xlsx"
-    sheet.build_xlsx(write(tmp_path, data), out)
+    sheet.build_xlsx(write(tmp_path, dict(BASE, language=language)), out)  # 4-digit euros and their total
     text = _pdf_text(out, tmp_path, monkeypatch)
     assert all(f in text for f in figures), text
+    assert "#" not in text, text  # no figure too wide for its column
+
+
+# --- the column widths ------------------------------------------------------------
+
+@pytest.mark.parametrize("value, fmt, shown", [
+    (2000, '#,##0.00 "€"', '2,000.00 €'),
+    (-1750.5, '[$-407]#,##0.00 "€"', '-1,750.50 €'),
+    (-1750.5, '#,##0.00 [$€-40C];(#,##0.00) [$€-40C]', '(1,750.50) €'),
+    (1234567, "0", "1234567"),
+    (0.125, "0.0%", "12.5%"),
+    (0.5, "[$-409]0%", "50%"),
+    (12, '0_);[Red](0)', "12 "),
+    (3.25, "General", "3.25"),
+    (2500000, '#,##0,"k"', "2,500k"),
+])
+def test_a_figure_is_shown_as_its_format_shows_it(value, fmt, shown):
+    assert sheet._shown(value, fmt) == shown
+
+
+def test_a_figure_column_is_as_wide_as_its_widest_figure(built):
+    ws = openpyxl.load_workbook(built)["Positionen"]
+    # the bold total "2.800,00 CR" (the plain package's money format) is the widest: 11 characters, 1 for the bold
+    # and 3 of room
+    assert ws.column_dimensions["D"].width == 15
+    assert ws.column_dimensions["E"].width == 10  # "50%" and "Anteil" stay at the least width
+
+
+def test_a_long_figure_column_is_held_at_the_most_width(tmp_path):
+    data = copy.deepcopy(BASE)
+    data["sheets"][0]["rows"][0][3] = 10 ** 60
+    out = tmp_path / "out.xlsx"
+    sheet.build_xlsx(write(tmp_path, data), out)
+    assert openpyxl.load_workbook(out)["Positionen"].column_dimensions["D"].width == 60
