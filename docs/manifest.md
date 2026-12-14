@@ -1,0 +1,49 @@
+# The manifest
+
+A missing key is refused by name when the package loads. Paths are relative to the
+package root, or start at a variable (`$NAME/...`), whose default the `env` mapping gives.
+
+The manifest is trusted like code: brokkr reads every file it names, and its paths may
+leave the package (`../`, an absolute path, a variable). Use only a package you trust.
+
+| Key | Holds |
+| --- | --- |
+| `name` | the package's name |
+| `paths.master`, `paths.tokens` | the master pptx and its tokens JSON |
+| `paths.library_index`, `paths.pictograms_index` | the kit library index and the pictogram index |
+| `paths.kits_dir` | a directory, or a list of them, holding the kit decks (`KIT.pptx`) |
+| `paths.doc_template`, `paths.sheet_template` | optional: the docx and the xlsx or xltx template `doc` and `sheet` build on |
+| `paths.css` | optional: a CSS file the `deck artifact` and `design-system` pages take after their generated variables; it may not load anything: no `@import`, no `url()` but a data URL, no `image-set()` or `src()`, no backslash at all (so no CSS escapes, even harmless ones), and no markup |
+| `paths.fonts` | optional: a font folder, or a list of them, that every builder call (`render`, `pdf`, the morph check) mounts read-only, so the PDF embeds the package's fonts instead of a fallback; a missing folder is refused by name when the builder runs |
+| `artifact.embed_fonts` | optional, `true` or `false` (default): whether `deck artifact` and `design-system` embed the fonts of `paths.fonts` in the page. Set it only for fonts whose license lets you pass them on |
+| `layouts.types` | slide type to `{name, slots}`: the layout name and its placeholder idx, or `agenda` |
+| `layouts.source_idx` | the placeholder idx a source line goes into |
+| `layouts.eyebrow_idx` | optional: the placeholder idx a slide's `eyebrow:` goes into; the builder writes it when the spec's style has an eyebrow |
+| `layouts.chapter`, `layouts.agenda` | optional, each a list of layout names: the layouts that are chapter and agenda slides (default: the `chapter` and `agenda` types' own) |
+| `roles.*` | `ink`, `accent`, `accent_soft`, `ground`, `on_ground` name token colors; `number_on_light`, `number_on_dark` name scheme colors of the master (`bg1`, `tx1`, `bg2`, `tx2`, `accent1` to `accent6`, `hlink`, `folHlink`) |
+| `sizes.*` | `strip_pt`, `strip_muted_pct`, `display_number_pt`, `bullet_scale`, `cap_height`, `top_margin` |
+| `sizes.char_em` | optional, a number above 0 and at most 1: the em width the fit estimate gives every character and the gap between words, for a package whose type is fixed-width (`0.6` for a monospace font). Without it the estimate uses proportional widths (0.28 to 0.85 em by character class), so a long title in a monospace font can pass `deck check` and still overflow |
+| `code.*` | the code box: `font`, optional `em` (the advance of every glyph per pt, for fixed-width code type), and the roles of its `ground`, `text` and `key`. Without `em` a code box is measured like any text instead of by its count of characters |
+| `code.syntax` | optional, needed by a code element with `lang`: a Pygments style name, or a map from Pygments token types (`Keyword`, `Literal.String`) to the package's color names; a token without an entry takes its nearest parent's, else `code.text` |
+| `styles.footer` | the footer, with `{title}` |
+| `styles.doc` | optional, whole when given: the doc template's style names `title`, `subtitle`, `heading` (with `{level}`), `bullet`, `number`, `quote`, `caption`, `table`, and `table_text_floor_pt`, the smallest size a table's text may have |
+| `styles.sheet` | optional, whole when given: the sheet template's named cell styles `title`, `subtitle`, `info`, `head`, `total`; `total_label`, the text in the total row; and `columns`, per column type (`text`, `int`, `number`, `euro`, `percent`, `date`) a `{style, format}` with an optional number format |
+| `rules.max_elements`, `rules.modes` | the most elements on a slide; the deck modes |
+| `rules.icon_source` | `library` (pictograms only) or `any` (an svg path is allowed too) |
+| `rules.claim_end` | optional, read by the presentation lint: the characters a claim may end with; `deck build` does not check it |
+| `rules.named_layouts` | optional, for the lint: the layouts whose title is a name, not a claim (no end mark, no composition count) |
+| `rules.chapter_is_agenda_item` | optional, for the lint: a chapter slide's title repeats an agenda item word for word |
+| `rules.default_language` | optional: the language of a doc or sheet source that gives none |
+| `rules.language.<code>` | optional, for the lint, per deck language: `pronouns` (matched as written) and `pronouns_any_case`, which the lint names on a slide; `abbreviations` as written (`"e. g."`), whose full stop ends no sentence; `ordinals: true` when a number with a full stop is an ordinal |
+| `layouts.quote` | optional, a list of layout names: the quote layouts (default: the `quote` type's own) |
+| `kits.furniture` | a list of the shape-name prefixes of kit furniture a composition leaves out |
+| `diagram.*` | optional, needed by `palette`: `background`, `text`, `muted`, `line` (token color names), `accents` (six or more token color names), `roles` (`primary`, `secondary`, `before`, `after`: indexes into `accents`), `tint` (0 to 1), `font_family` (an Excalidraw font id), and optionally `roughness` (0 to 2), `name` and `description` |
+| `signature.*` | optional, needed by `signature`: `html` and `text`, the template files in the package, and `logo_url_prefix`, the one `https://` address, ending in `/`, an image may load from (without it no image may) |
+| `env` | optional: defaults for the variables paths start at |
+
+The person file is a YAML mapping of field to value, for example `name: Ada Example`,
+`role: Head of Examples`, `mail: ada@example.com`. An empty value counts as missing.
+
+`tests/fixtures/plain/` is a whole package built from python-pptx's default template;
+`build.py` writes its master, tokens, kits and library index, and `office.py` its doc and
+sheet templates from python-docx's and openpyxl's defaults.
