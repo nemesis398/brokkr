@@ -246,7 +246,7 @@ limit.
 
 ## 6. deck.yaml
 
-The shape is in brokkr's README. Write `notes` for every content slide of a
+The shape is in brokkr's `docs/commands.md`. Write `notes` for every content slide of a
 presented deck. Text that does not fit is shortened, never made smaller: the
 template's sizes are the text budget, and the builder refuses any key that sets
 a size, color or font.
